@@ -26,7 +26,7 @@ La hoja de ruta es orientativa. Cada etapa debe terminar con una versión ejecut
 - [ ] Entradas a edificios y transiciones entre zonas.
 - [ ] Minimapa dinámico y mapa general.
 
-**Pendiente de validación:** probar las posiciones, el alcance de interacción y la visualización de los NPC en Godot.
+**Pendiente de validación:** probar las posiciones, el alcance de interacción y la visualización de los NPC en Godot. La misión de Alden también requiere prueba de principio a fin.
 
 ## Etapa 3 — Personaje e interfaz
 - [ ] Datos del personaje y estadísticas.
@@ -51,7 +51,7 @@ La hoja de ruta es orientativa. Cada etapa debe terminar con una versión ejecut
 - [ ] Botín y rarezas.
 
 ## Etapa 6 — Misiones y mundo vivo
-- [ ] Sistema de misiones.
+- [x] Primera misión principal prototipo: «Ecos en el Bosque» (encargo de Alden, tres pistas y recompensa provisional).
 - [ ] NPC con rutinas.
 - [ ] Ciclo día/noche.
 - [ ] Reputación y amistad.
