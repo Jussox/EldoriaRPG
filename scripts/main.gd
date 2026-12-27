@@ -1,6 +1,7 @@
 extends Node2D
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/Player.tscn")
+const NPC_SCENE: PackedScene = preload("res://scenes/NPC.tscn")
 const WORLD_SIZE := Vector2(1800.0, 1200.0)
 
 var player: CharacterBody2D
@@ -9,12 +10,14 @@ var time_label: Label
 var game_minutes: float = 8.0 * 60.0
 var message_timer: float = 0.0
 var collected_herbs: int = 0
+var npcs: Array[Node2D] = []
 
 func _ready() -> void:
 	player = PLAYER_SCENE.instantiate()
 	add_child(player)
 	player.position = Vector2(500.0, 610.0)
 	_create_world_collisions()
+	_create_npcs()
 	_make_ui()
 	_show_message("¡Bienvenido a Villa Roble! Explora con WASD o los controles táctiles.")
 
@@ -80,6 +83,25 @@ func _add_circle_obstacle(center: Vector2, radius: float) -> void:
 	collision.shape = shape
 	body.add_child(collision)
 	add_child(body)
+
+func _create_npcs() -> void:
+	var npc_data := [
+		{"name": "Mira", "role": "Posadera", "position": Vector2(250, 520), "dialogue": "¡Bienvenido a Villa Roble! Si necesitas descansar, la posada siempre tiene una cama disponible.", "color": Color("#9b5871")},
+		{"name": "Alden", "role": "Alcalde", "position": Vector2(760, 520), "dialogue": "Los animales están huyendo del Bosque Susurrante. Me preocupa que algo los esté asustando.", "color": Color("#8d7447")},
+		{"name": "Borin", "role": "Herrero", "position": Vector2(250, 940), "dialogue": "Tráeme minerales de las cuevas y podré preparar equipo para tu aventura.", "color": Color("#66717c")},
+		{"name": "Elara", "role": "Herbolaria", "position": Vector2(900, 860), "dialogue": "Las hierbas silvestres crecen cerca del río. Ten cuidado al recolectarlas.", "color": Color("#557d55")},
+		{"name": "Tomas", "role": "Anciano", "position": Vector2(900, 360), "dialogue": "He vivido aquí toda mi vida. El bosque no siempre fue tan silencioso.", "color": Color("#8a806a")},
+		{"name": "Lía", "role": "Habitante", "position": Vector2(1010, 620), "dialogue": "¿Has visto a mi pequeña mascota? Desapareció cerca del bosque…", "color": Color("#bd8b58")}
+	]
+	for data in npc_data:
+		var npc = NPC_SCENE.instantiate()
+		npc.set("display_name", data["name"])
+		npc.set("role", data["role"])
+		npc.set("dialogue", data["dialogue"])
+		npc.set("outfit_color", data["color"])
+		npc.position = data["position"]
+		add_child(npc)
+		npcs.append(npc)
 
 func _draw() -> void:
 	# Pradera de Villa Roble.
@@ -207,7 +229,16 @@ func _add_touch_button(layer: CanvasLayer, label_text: String, pos: Vector2, act
 
 func _interact() -> void:
 	var p: Vector2 = player.position
-	if p.distance_to(Vector2(850, 520)) < 75.0 or p.distance_to(Vector2(940, 720)) < 75.0 or p.distance_to(Vector2(1010, 820)) < 75.0:
+	var nearest_npc: Node2D = null
+	var nearest_distance := 80.0
+	for npc in npcs:
+		var distance := p.distance_to(npc.position)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest_npc = npc
+	if nearest_npc != null:
+		_show_message(str(nearest_npc.get("dialogue")))
+	elif p.distance_to(Vector2(850, 520)) < 75.0 or p.distance_to(Vector2(940, 720)) < 75.0 or p.distance_to(Vector2(1010, 820)) < 75.0:
 		collected_herbs += 1
 		_show_message("Hierba silvestre ×1 añadida. Total: %d" % collected_herbs)
 	elif p.distance_to(Vector2(250, 390)) < 130.0:
