@@ -18,7 +18,7 @@ func _ready() -> void:
 	_show_message("¡Bienvenido a Villa Roble! Explora con WASD o los controles táctiles.")
 
 func _process(delta: float) -> void:
-	game_minutes += delta * 40.0
+	game_minutes += delta * (2.0 / 3.0)
 	if game_minutes >= 1440.0:
 		game_minutes -= 1440.0
 	var hour := int(game_minutes / 60.0)
