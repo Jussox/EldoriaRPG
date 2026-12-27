@@ -1,0 +1,179 @@
+extends Node2D
+
+const PLAYER_SCENE: PackedScene = preload("res://scenes/Player.tscn")
+const WORLD_SIZE := Vector2(1800.0, 1200.0)
+
+var player: CharacterBody2D
+var message_label: Label
+var time_label: Label
+var game_minutes: float = 8.0 * 60.0
+var message_timer: float = 0.0
+var collected_herbs: int = 0
+
+func _ready() -> void:
+	player = PLAYER_SCENE.instantiate()
+	add_child(player)
+	player.position = Vector2(500.0, 610.0)
+	_make_ui()
+	_show_message("¡Bienvenido a Villa Roble! Explora con WASD o los controles táctiles.")
+
+func _process(delta: float) -> void:
+	game_minutes += delta * 40.0
+	if game_minutes >= 1440.0:
+		game_minutes -= 1440.0
+	var hour := int(game_minutes / 60.0)
+	var minute := int(game_minutes) % 60
+	time_label.text = "%02d:%02d" % [hour, minute]
+	if message_timer > 0.0:
+		message_timer -= delta
+		if message_timer <= 0.0:
+			message_label.visible = false
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event.is_action_pressed("interact"):
+		_interact()
+
+func _draw() -> void:
+	# Pradera de Villa Roble.
+	draw_rect(Rect2(Vector2.ZERO, WORLD_SIZE), Color("#6f9d58"))
+	for x in range(0, 1800, 48):
+		for y in range(0, 1200, 48):
+			if ((x / 48) + (y / 48)) % 2 == 0:
+				draw_rect(Rect2(x, y, 48, 48), Color("#75a45d"))
+			if ((x * 7 + y * 3) % 11) == 0:
+				draw_circle(Vector2(x + 17, y + 20), 2.0, Color("#a6bd69"))
+
+	# Camino central y sendero hacia el norte.
+	draw_rect(Rect2(0, 560, 1800, 112), Color("#b89a68"))
+	draw_rect(Rect2(430, 0, 115, 1200), Color("#b89a68"))
+
+	# Río y puente.
+	draw_rect(Rect2(1120, 0, 130, 1200), Color("#4c9db0"))
+	for y in range(20, 1200, 75):
+		draw_line(Vector2(1135, y), Vector2(1235, y + 20), Color("#80c5cf"), 4.0)
+	draw_rect(Rect2(1095, 540, 180, 150), Color("#9b7952"))
+	for x in range(1105, 1270, 30):
+		draw_line(Vector2(x, 545), Vector2(x, 685), Color("#634c39"), 4.0)
+
+	# Plaza y pozo.
+	draw_rect(Rect2(330, 420, 300, 260), Color("#c5a778"))
+	draw_circle(Vector2(480, 550), 39.0, Color("#7a6348"))
+	draw_circle(Vector2(480, 550), 28.0, Color("#4c9db0"))
+
+	_draw_house(Vector2(180, 340), Color("#a85f45"), "POSADA")
+	_draw_house(Vector2(690, 340), Color("#8c6a9f"), "TIENDA")
+	_draw_house(Vector2(180, 760), Color("#9b744e"), "HERRERÍA")
+	_draw_house(Vector2(690, 760), Color("#bd9a55"), "ALCALDÍA")
+
+	for p in [Vector2(80,120), Vector2(180,130), Vector2(290,160), Vector2(780,120),
+		Vector2(900,180), Vector2(1020,130), Vector2(1370,160), Vector2(1510,110),
+		Vector2(1600,260), Vector2(150,980), Vector2(300,1080), Vector2(820,1030),
+		Vector2(970,940), Vector2(1370,900), Vector2(1510,1050), Vector2(1690,960)]:
+		_draw_tree(p)
+
+	for p in [Vector2(850,520), Vector2(940,720), Vector2(1010,820), Vector2(1380,650), Vector2(1580,500)]:
+		draw_circle(p, 8.0, Color("#d5c95a"))
+		draw_line(p, p + Vector2(-7,-12), Color("#3d7845"), 4.0)
+		draw_line(p, p + Vector2(7,-12), Color("#3d7845"), 4.0)
+
+func _draw_house(pos: Vector2, roof: Color, sign_text: String) -> void:
+	draw_rect(Rect2(pos.x, pos.y + 42, 150, 105), Color("#d6c49a"))
+	draw_rect(Rect2(pos.x - 12, pos.y + 20, 174, 48), roof)
+	draw_rect(Rect2(pos.x + 57, pos.y + 92, 34, 55), Color("#694a35"))
+	draw_rect(Rect2(pos.x + 18, pos.y + 75, 27, 27), Color("#83b7c2"))
+	draw_rect(Rect2(pos.x + 105, pos.y + 75, 27, 27), Color("#83b7c2"))
+	draw_string(ThemeDB.fallback_font, Vector2(pos.x + 8, pos.y + 12), sign_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#fff1d2"))
+
+func _draw_tree(pos: Vector2) -> void:
+	draw_rect(Rect2(pos.x - 7, pos.y + 12, 14, 27), Color("#765238"))
+	draw_circle(pos, 25.0, Color("#315f3d"))
+	draw_circle(pos + Vector2(-12,-8), 17.0, Color("#477d48"))
+	draw_circle(pos + Vector2(12,-10), 17.0, Color("#3d7042"))
+	draw_rect(Rect2(pos.x - 3, pos.y - 2, 6, 6), Color("#8fb35b"))
+
+func _make_ui() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+
+	var panel := PanelContainer.new()
+	panel.position = Vector2(14, 14)
+	panel.custom_minimum_size = Vector2(190, 62)
+	layer.add_child(panel)
+	var vbox := VBoxContainer.new()
+	panel.add_child(vbox)
+	var title := Label.new()
+	title.text = "VILLA ROBLE  ·  DÍA 1"
+	title.add_theme_font_size_override("font_size", 14)
+	vbox.add_child(title)
+	time_label = Label.new()
+	time_label.text = "08:00"
+	vbox.add_child(time_label)
+
+	message_label = Label.new()
+	message_label.position = Vector2(220, 18)
+	message_label.size = Vector2(520, 54)
+	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	message_label.add_theme_color_override("font_color", Color("#fff5d9"))
+	layer.add_child(message_label)
+
+	var help := Label.new()
+	help.text = "WASD / flechas: mover   E: interactuar"
+	help.position = Vector2(14, 510)
+	help.add_theme_color_override("font_color", Color("#fff5d9"))
+	layer.add_child(help)
+
+	_add_touch_button(layer, "▲", Vector2(92, 390), "move_up")
+	_add_touch_button(layer, "▼", Vector2(92, 462), "move_down")
+	_add_touch_button(layer, "◀", Vector2(20, 426), "move_left")
+	_add_touch_button(layer, "▶", Vector2(164, 426), "move_right")
+
+	var action := Button.new()
+	action.text = "E"
+	action.position = Vector2(850, 430)
+	action.size = Vector2(76, 76)
+	action.add_theme_font_size_override("font_size", 24)
+	action.pressed.connect(_interact)
+	layer.add_child(action)
+
+	var mini := ColorRect.new()
+	mini.position = Vector2(790, 14)
+	mini.size = Vector2(155, 100)
+	mini.color = Color("#263c32")
+	layer.add_child(mini)
+	var mini_label := Label.new()
+	mini_label.text = "MINIMAPA\n● Tú   ~ Río\nVilla Roble"
+	mini_label.position = Vector2(800, 19)
+	mini_label.add_theme_font_size_override("font_size", 12)
+	mini_label.add_theme_color_override("font_color", Color("#e8e5c6"))
+	layer.add_child(mini_label)
+
+func _add_touch_button(layer: CanvasLayer, label_text: String, pos: Vector2, action_name: String) -> void:
+	var button := Button.new()
+	button.text = label_text
+	button.position = pos
+	button.size = Vector2(64, 64)
+	button.add_theme_font_size_override("font_size", 23)
+	button.button_down.connect(func(): Input.action_press(action_name))
+	button.button_up.connect(func(): Input.action_release(action_name))
+	layer.add_child(button)
+
+func _interact() -> void:
+	var p: Vector2 = player.position
+	if p.distance_to(Vector2(850, 520)) < 75.0 or p.distance_to(Vector2(940, 720)) < 75.0 or p.distance_to(Vector2(1010, 820)) < 75.0:
+		collected_herbs += 1
+		_show_message("Hierba silvestre ×1 añadida. Total: %d" % collected_herbs)
+	elif p.distance_to(Vector2(250, 390)) < 130.0:
+		_show_message("Mira, la posadera: «¡Bienvenido a Villa Roble, viajero!»")
+	elif p.distance_to(Vector2(760, 390)) < 130.0:
+		_show_message("Tienda general: aquí podrás comprar pociones y provisiones.")
+	elif p.distance_to(Vector2(250, 810)) < 130.0:
+		_show_message("Borin, el herrero: «Cuando tengas minerales, podré fabricar equipo.»")
+	elif p.distance_to(Vector2(760, 810)) < 130.0:
+		_show_message("Alcaldía: el bosque está inquieto. Pronto necesitaremos ayuda.")
+	else:
+		_show_message("No hay nada con lo que interactuar cerca.")
+
+func _show_message(message: String) -> void:
+	message_label.text = message
+	message_label.visible = true
+	message_timer = 4.0
