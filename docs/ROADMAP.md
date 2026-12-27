@@ -10,12 +10,14 @@ La hoja de ruta es orientativa. Cada etapa debe terminar con una versión ejecut
 - [ ] Definir convenciones de nombres y estructura de carpetas.
 
 ## Etapa 1 — Prototipo jugable
-- [ ] Escena principal y mapa de prueba.
-- [ ] Personaje provisional y movimiento.
-- [ ] Cámara y límites del escenario.
-- [ ] Controles táctiles para Android.
-- [ ] Colisiones e interacción básica.
+- [x] Escena principal y mapa de prueba.
+- [x] Personaje provisional y movimiento.
+- [x] Cámara y límites del escenario.
+- [x] Controles táctiles para Android.
+- [x] Colisiones e interacción básica.
 - [ ] Prueba en dispositivo o emulador Android.
+
+**Pendiente de validación:** ejecutar el proyecto en Godot y comprobar movimiento, colisiones, cámara y controles táctiles en pantalla real.
 
 ## Etapa 2 — Villa Roble
 - [ ] Construir el primer mapa de aldea.
