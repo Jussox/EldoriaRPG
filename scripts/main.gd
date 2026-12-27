@@ -158,7 +158,7 @@ func _draw() -> void:
 		draw_line(p, p + Vector2(7,-12), Color("#3d7845"), 4.0)
 
 	# Marcas de investigación visibles cuando la misión está activa.
-	if quest_manager != null and quest_manager.state == quest_manager.QuestState.ACTIVE:
+	if quest_manager != null and quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
 		for i in range(clue_positions.size()):
 			if not clue_found[i]:
 				draw_circle(clue_positions[i], 13.0, Color("#d8c56b"))
@@ -280,7 +280,7 @@ func _interact() -> void:
 		_show_message("No hay nada con lo que interactuar cerca.")
 
 func _interact_with_alden() -> void:
-	if quest_manager.state == quest_manager.QuestState.NOT_STARTED:
+	if quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.NOT_STARTED:
 		quest_manager.start_forest_investigation()
 		_show_message("Alden: «Algo está asustando a los animales. Busca tres rastros extraños al otro lado del puente y vuelve a contarme qué encontraste.»")
 	elif quest_manager.can_complete():
@@ -288,13 +288,13 @@ func _interact_with_alden() -> void:
 			experience += quest_manager.experience_reward
 			gold += quest_manager.gold_reward
 			_show_message("Alden: «Esto confirma mis sospechas. Gracias por ayudar al pueblo.» Misión completada: +50 EXP, +25 oro.")
-	elif quest_manager.state == quest_manager.QuestState.ACTIVE:
+	elif quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
 		_show_message("Alden: «Busca tres rastros extraños en el bosque, más allá del puente. Después vuelve conmigo.»")
 	else:
 		_show_message("Alden: «El pueblo te agradece tu ayuda. Mantente alerta, viajero.»")
 
 func _try_investigation_clue(p: Vector2) -> bool:
-	if quest_manager.state != quest_manager.QuestState.ACTIVE:
+	if quest_manager.state != QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
 		return false
 	for i in range(clue_positions.size()):
 		if not clue_found[i] and p.distance_to(clue_positions[i]) <= 65.0:
