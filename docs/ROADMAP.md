@@ -20,11 +20,13 @@ La hoja de ruta es orientativa. Cada etapa debe terminar con una versión ejecut
 **Pendiente de validación:** ejecutar el proyecto en Godot y comprobar movimiento, colisiones, cámara y controles táctiles en pantalla real.
 
 ## Etapa 2 — Villa Roble
-- [ ] Construir el primer mapa de aldea.
-- [ ] Añadir NPC provisionales.
-- [ ] Diálogos e interacciones.
+- [x] Construir el primer mapa de aldea provisional.
+- [x] Añadir seis NPC provisionales con nombre, oficio y diálogo.
+- [x] Diálogos e interacciones básicas por proximidad.
 - [ ] Entradas a edificios y transiciones entre zonas.
-- [ ] Minimapa y mapa general básicos.
+- [ ] Minimapa dinámico y mapa general.
+
+**Pendiente de validación:** probar las posiciones, el alcance de interacción y la visualización de los NPC en Godot.
 
 ## Etapa 3 — Personaje e interfaz
 - [ ] Datos del personaje y estadísticas.
