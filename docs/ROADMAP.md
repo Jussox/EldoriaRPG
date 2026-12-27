@@ -1,0 +1,78 @@
+# Eldoria — Hoja de ruta
+
+La hoja de ruta es orientativa. Cada etapa debe terminar con una versión ejecutable y probada antes de avanzar.
+
+## Etapa 0 — Preparación
+- [x] Crear repositorio independiente.
+- [x] Documentar visión inicial y hoja de ruta.
+- [ ] Incorporar el proyecto Godot 4 al repositorio.
+- [ ] Confirmar versión de Godot y configuración de exportación Android.
+- [ ] Definir convenciones de nombres y estructura de carpetas.
+
+## Etapa 1 — Prototipo jugable
+- [ ] Escena principal y mapa de prueba.
+- [ ] Personaje provisional y movimiento.
+- [ ] Cámara y límites del escenario.
+- [ ] Controles táctiles para Android.
+- [ ] Colisiones e interacción básica.
+- [ ] Prueba en dispositivo o emulador Android.
+
+## Etapa 2 — Villa Roble
+- [ ] Construir el primer mapa de aldea.
+- [ ] Añadir NPC provisionales.
+- [ ] Diálogos e interacciones.
+- [ ] Entradas a edificios y transiciones entre zonas.
+- [ ] Minimapa y mapa general básicos.
+
+## Etapa 3 — Personaje e interfaz
+- [ ] Datos del personaje y estadísticas.
+- [ ] Inventario.
+- [ ] Equipo y apariencia visual.
+- [ ] Menús adaptados a pantalla táctil.
+- [ ] Guardado y carga local.
+
+## Etapa 4 — Combate
+- [ ] Selección de objetivo.
+- [ ] Ataque básico.
+- [ ] Vida, daño y derrota de enemigos.
+- [ ] Ataque automático opcional.
+- [ ] Primeras habilidades y pociones.
+- [ ] IA básica de monstruos.
+
+## Etapa 5 — Progresión
+- [ ] Experiencia y niveles.
+- [ ] Atributos.
+- [ ] Clases y requisitos de desbloqueo.
+- [ ] Árboles de habilidades.
+- [ ] Botín y rarezas.
+
+## Etapa 6 — Misiones y mundo vivo
+- [ ] Sistema de misiones.
+- [ ] NPC con rutinas.
+- [ ] Ciclo día/noche.
+- [ ] Reputación y amistad.
+- [ ] Logros y títulos.
+
+## Etapa 7 — Sistemas adicionales
+- [ ] Profesiones y fabricación.
+- [ ] Mascotas de combate.
+- [ ] Tiendas, banco y economía.
+- [ ] Viviendas y decoración.
+
+## Etapa 8 — Expansión del mundo
+- [ ] Praderas de Lúmina.
+- [ ] Bosque Susurrante.
+- [ ] Lago Cristalino.
+- [ ] Cueva de las Raíces.
+- [ ] Bosque Corrompido.
+- [ ] Nuevos reinos, mazmorras y jefes.
+
+## Etapa 9 — Pulido y publicación de prueba
+- [ ] Optimización Android.
+- [ ] Pruebas de rendimiento y usabilidad.
+- [ ] Corrección de errores.
+- [ ] Exportación e instalación de APK de prueba.
+
+## Criterio para avanzar
+
+No se marca una etapa como terminada solo porque el código exista: debe ejecutarse, probarse y funcionar de forma consistente. Las ideas aún no implementadas permanecen documentadas como propuestas.
