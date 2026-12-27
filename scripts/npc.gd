@@ -1,5 +1,6 @@
 extends Node2D
 
+@export var npc_id: String = ""
 @export var display_name: String = "Habitante"
 @export var role: String = ""
 @export_multiline var dialogue: String = "¡Hola, viajero!"
