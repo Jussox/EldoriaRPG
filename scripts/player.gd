@@ -3,6 +3,14 @@ extends CharacterBody2D
 @export var speed: float = 190.0
 const WORLD_RECT := Rect2(20.0, 20.0, 1760.0, 1160.0)
 
+func _ready() -> void:
+	var camera := get_node_or_null("Camera2D") as Camera2D
+	if camera:
+		camera.limit_left = int(WORLD_RECT.position.x)
+		camera.limit_top = int(WORLD_RECT.position.y)
+		camera.limit_right = int(WORLD_RECT.end.x)
+		camera.limit_bottom = int(WORLD_RECT.end.y)
+
 func _physics_process(_delta: float) -> void:
 	var direction := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	velocity = direction * speed
