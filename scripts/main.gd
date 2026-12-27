@@ -2,6 +2,7 @@ extends Node2D
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/Player.tscn")
 const NPC_SCENE: PackedScene = preload("res://scenes/NPC.tscn")
+const QUEST_MANAGER_SCRIPT = preload("res://scripts/quest_manager.gd")
 const WORLD_SIZE := Vector2(1800.0, 1200.0)
 
 var player: CharacterBody2D
@@ -11,12 +12,21 @@ var game_minutes: float = 8.0 * 60.0
 var message_timer: float = 0.0
 var collected_herbs: int = 0
 var npcs: Array[Node2D] = []
+var quest_manager: Node
+var quest_tracker_label: Label
+var clue_positions: Array[Vector2] = [Vector2(1390, 360), Vector2(1510, 590), Vector2(1600, 820)]
+var clue_found: Array[bool] = [false, false, false]
+var experience: int = 0
+var gold: int = 0
 
 func _ready() -> void:
 	player = PLAYER_SCENE.instantiate()
 	add_child(player)
 	player.position = Vector2(500.0, 610.0)
 	_create_world_collisions()
+	quest_manager = QUEST_MANAGER_SCRIPT.new()
+	add_child(quest_manager)
+	quest_manager.quest_updated.connect(_refresh_quest_tracker)
 	_create_npcs()
 	_make_ui()
 	_show_message("¡Bienvenido a Villa Roble! Explora con WASD o los controles táctiles.")
@@ -86,15 +96,16 @@ func _add_circle_obstacle(center: Vector2, radius: float) -> void:
 
 func _create_npcs() -> void:
 	var npc_data := [
-		{"name": "Mira", "role": "Posadera", "position": Vector2(250, 520), "dialogue": "¡Bienvenido a Villa Roble! Si necesitas descansar, la posada siempre tiene una cama disponible.", "color": Color("#9b5871")},
-		{"name": "Alden", "role": "Alcalde", "position": Vector2(760, 520), "dialogue": "Los animales están huyendo del Bosque Susurrante. Me preocupa que algo los esté asustando.", "color": Color("#8d7447")},
-		{"name": "Borin", "role": "Herrero", "position": Vector2(250, 940), "dialogue": "Tráeme minerales de las cuevas y podré preparar equipo para tu aventura.", "color": Color("#66717c")},
-		{"name": "Elara", "role": "Herbolaria", "position": Vector2(900, 860), "dialogue": "Las hierbas silvestres crecen cerca del río. Ten cuidado al recolectarlas.", "color": Color("#557d55")},
-		{"name": "Tomas", "role": "Anciano", "position": Vector2(900, 360), "dialogue": "He vivido aquí toda mi vida. El bosque no siempre fue tan silencioso.", "color": Color("#8a806a")},
-		{"name": "Lía", "role": "Habitante", "position": Vector2(1010, 620), "dialogue": "¿Has visto a mi pequeña mascota? Desapareció cerca del bosque…", "color": Color("#bd8b58")}
+		{"id": "mira", "name": "Mira", "role": "Posadera", "position": Vector2(250, 520), "dialogue": "¡Bienvenido a Villa Roble! Si necesitas descansar, la posada siempre tiene una cama disponible.", "color": Color("#9b5871")},
+		{"id": "alden", "name": "Alden", "role": "Alcalde", "position": Vector2(760, 520), "dialogue": "Los animales están huyendo del Bosque Susurrante. Me preocupa que algo los esté asustando.", "color": Color("#8d7447")},
+		{"id": "borin", "name": "Borin", "role": "Herrero", "position": Vector2(250, 940), "dialogue": "Tráeme minerales de las cuevas y podré preparar equipo para tu aventura.", "color": Color("#66717c")},
+		{"id": "elara", "name": "Elara", "role": "Herbolaria", "position": Vector2(900, 860), "dialogue": "Las hierbas silvestres crecen cerca del río. Ten cuidado al recolectarlas.", "color": Color("#557d55")},
+		{"id": "tomas", "name": "Tomas", "role": "Anciano", "position": Vector2(900, 360), "dialogue": "He vivido aquí toda mi vida. El bosque no siempre fue tan silencioso.", "color": Color("#8a806a")},
+		{"id": "lia", "name": "Lía", "role": "Habitante", "position": Vector2(1010, 620), "dialogue": "¿Has visto a mi pequeña mascota? Desapareció cerca del bosque…", "color": Color("#bd8b58")}
 	]
 	for data in npc_data:
 		var npc = NPC_SCENE.instantiate()
+		npc.set("npc_id", data["id"])
 		npc.set("display_name", data["name"])
 		npc.set("role", data["role"])
 		npc.set("dialogue", data["dialogue"])
@@ -146,6 +157,13 @@ func _draw() -> void:
 		draw_line(p, p + Vector2(-7,-12), Color("#3d7845"), 4.0)
 		draw_line(p, p + Vector2(7,-12), Color("#3d7845"), 4.0)
 
+	# Marcas de investigación visibles cuando la misión está activa.
+	if quest_manager != null and quest_manager.state == quest_manager.QuestState.ACTIVE:
+		for i in range(clue_positions.size()):
+			if not clue_found[i]:
+				draw_circle(clue_positions[i], 13.0, Color("#d8c56b"))
+				draw_circle(clue_positions[i], 6.0, Color("#fff0a8"))
+
 func _draw_house(pos: Vector2, roof: Color, sign_text: String) -> void:
 	draw_rect(Rect2(pos.x, pos.y + 42, 150, 105), Color("#d6c49a"))
 	draw_rect(Rect2(pos.x - 12, pos.y + 20, 174, 48), roof)
@@ -178,6 +196,10 @@ func _make_ui() -> void:
 	time_label = Label.new()
 	time_label.text = "08:00"
 	vbox.add_child(time_label)
+	quest_tracker_label = Label.new()
+	quest_tracker_label.text = "MISIÓN\nHabla con Alden"
+	quest_tracker_label.add_theme_font_size_override("font_size", 12)
+	vbox.add_child(quest_tracker_label)
 
 	message_label = Label.new()
 	message_label.position = Vector2(220, 18)
@@ -237,7 +259,12 @@ func _interact() -> void:
 			nearest_distance = distance
 			nearest_npc = npc
 	if nearest_npc != null:
-		_show_message(str(nearest_npc.get("dialogue")))
+		if str(nearest_npc.get("npc_id")) == "alden":
+			_interact_with_alden()
+		else:
+			_show_message(str(nearest_npc.get("dialogue")))
+	elif _try_investigation_clue(p):
+		pass
 	elif p.distance_to(Vector2(850, 520)) < 75.0 or p.distance_to(Vector2(940, 720)) < 75.0 or p.distance_to(Vector2(1010, 820)) < 75.0:
 		collected_herbs += 1
 		_show_message("Hierba silvestre ×1 añadida. Total: %d" % collected_herbs)
@@ -251,6 +278,37 @@ func _interact() -> void:
 		_show_message("Alcaldía: el bosque está inquieto. Pronto necesitaremos ayuda.")
 	else:
 		_show_message("No hay nada con lo que interactuar cerca.")
+
+func _interact_with_alden() -> void:
+	if quest_manager.state == quest_manager.QuestState.NOT_STARTED:
+		quest_manager.start_forest_investigation()
+		_show_message("Alden: «Algo está asustando a los animales. Busca tres rastros extraños al otro lado del puente y vuelve a contarme qué encontraste.»")
+	elif quest_manager.can_complete():
+		if quest_manager.complete_forest_investigation():
+			experience += quest_manager.experience_reward
+			gold += quest_manager.gold_reward
+			_show_message("Alden: «Esto confirma mis sospechas. Gracias por ayudar al pueblo.» Misión completada: +50 EXP, +25 oro.")
+	elif quest_manager.state == quest_manager.QuestState.ACTIVE:
+		_show_message("Alden: «Busca tres rastros extraños en el bosque, más allá del puente. Después vuelve conmigo.»")
+	else:
+		_show_message("Alden: «El pueblo te agradece tu ayuda. Mantente alerta, viajero.»")
+
+func _try_investigation_clue(p: Vector2) -> bool:
+	if quest_manager.state != quest_manager.QuestState.ACTIVE:
+		return false
+	for i in range(clue_positions.size()):
+		if not clue_found[i] and p.distance_to(clue_positions[i]) <= 65.0:
+			clue_found[i] = true
+			quest_manager.register_clue()
+			_show_message("Encontraste un rastro extraño (%d/3). Parece que algo grande pasó por aquí." % quest_manager.clues_found)
+			queue_redraw()
+			return true
+	return false
+
+func _refresh_quest_tracker() -> void:
+	if quest_tracker_label != null:
+		quest_tracker_label.text = quest_manager.get_tracker_text()
+	queue_redraw()
 
 func _show_message(message: String) -> void:
 	message_label.text = message
