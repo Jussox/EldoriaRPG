@@ -14,6 +14,7 @@ func _ready() -> void:
 	player = PLAYER_SCENE.instantiate()
 	add_child(player)
 	player.position = Vector2(500.0, 610.0)
+	_create_world_collisions()
 	_make_ui()
 	_show_message("¡Bienvenido a Villa Roble! Explora con WASD o los controles táctiles.")
 
@@ -32,6 +33,53 @@ func _process(delta: float) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event.is_action_pressed("interact"):
 		_interact()
+
+func _create_world_collisions() -> void:
+	# Límites del río: el puente central queda libre para cruzar.
+	_add_rect_obstacle(Vector2(1185, 270), Vector2(130, 540))
+	_add_rect_obstacle(Vector2(1185, 945), Vector2(130, 510))
+
+	# Casas: paredes y parte trasera; se deja libre el frente.
+	_add_house_obstacles(Vector2(180, 340))
+	_add_house_obstacles(Vector2(690, 340))
+	_add_house_obstacles(Vector2(180, 760))
+	_add_house_obstacles(Vector2(690, 760))
+
+	# Pozo de la plaza.
+	_add_circle_obstacle(Vector2(480, 550), 37.0)
+
+	# Árboles del escenario.
+	for p in [Vector2(80,120), Vector2(180,130), Vector2(290,160), Vector2(780,120),
+		Vector2(900,180), Vector2(1020,130), Vector2(1370,160), Vector2(1510,110),
+		Vector2(1600,260), Vector2(150,980), Vector2(300,1080), Vector2(820,1030),
+		Vector2(970,940), Vector2(1370,900), Vector2(1510,1050), Vector2(1690,960)]:
+		_add_circle_obstacle(p + Vector2(0, 8), 19.0)
+
+func _add_house_obstacles(pos: Vector2) -> void:
+	_add_rect_obstacle(pos + Vector2(75, 54), Vector2(150, 12))
+	_add_rect_obstacle(pos + Vector2(8, 100), Vector2(12, 104))
+	_add_rect_obstacle(pos + Vector2(142, 100), Vector2(12, 104))
+	_add_rect_obstacle(pos + Vector2(75, 145), Vector2(150, 10))
+
+func _add_rect_obstacle(center: Vector2, size: Vector2) -> void:
+	var body := StaticBody2D.new()
+	body.position = center
+	var collision := CollisionShape2D.new()
+	var shape := RectangleShape2D.new()
+	shape.size = size
+	collision.shape = shape
+	body.add_child(collision)
+	add_child(body)
+
+func _add_circle_obstacle(center: Vector2, radius: float) -> void:
+	var body := StaticBody2D.new()
+	body.position = center
+	var collision := CollisionShape2D.new()
+	var shape := CircleShape2D.new()
+	shape.radius = radius
+	collision.shape = shape
+	body.add_child(collision)
+	add_child(body)
 
 func _draw() -> void:
 	# Pradera de Villa Roble.
