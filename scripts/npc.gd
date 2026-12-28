@@ -22,7 +22,7 @@ func _ready() -> void:
 
 func _draw() -> void:
 	# Diseño temporal de NPC; se reemplazará por sprites pixel art.
-	draw_ellipse(Vector2(0, 15), Vector2(13, 5), Color(0, 0, 0, 0.22))
+	_draw_shadow_ellipse(Vector2(0, 15), Vector2(13, 5), Color(0, 0, 0, 0.22))
 	draw_rect(Rect2(-9, -5, 18, 22), outfit_color)
 	draw_rect(Rect2(-7, -21, 14, 14), Color("#e7b98b"))
 	draw_rect(Rect2(-8, -23, 16, 6), Color("#65452f"))
@@ -31,7 +31,7 @@ func _draw() -> void:
 	draw_rect(Rect2(-5, -16, 2, 2), Color("#29251f"))
 	draw_rect(Rect2(3, -16, 2, 2), Color("#29251f"))
 
-func draw_ellipse(center: Vector2, radius: Vector2, color: Color) -> void:
-	draw_set_transform(center)
+func _draw_shadow_ellipse(center: Vector2, radius: Vector2, color: Color) -> void:
+	draw_set_transform(center, 0.0, Vector2(1.0, radius.y / maxf(radius.x, 0.001)))
 	draw_circle(Vector2.ZERO, radius.x, color)
 	draw_set_transform(Vector2.ZERO)
