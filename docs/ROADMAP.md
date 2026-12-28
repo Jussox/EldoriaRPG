@@ -36,12 +36,14 @@ La hoja de ruta es orientativa. Cada etapa debe terminar con una versión ejecut
 - [ ] Guardado y carga local.
 
 ## Etapa 4 — Combate
-- [ ] Selección de objetivo.
-- [ ] Ataque básico.
-- [ ] Vida, daño y derrota de enemigos.
+- [x] Implementación inicial de selección del enemigo cercano y ataque básico.
+- [x] Vida, daño, derrota y recompensas básicas de enemigos.
+- [x] IA inicial de monstruos: detección, persecución y ataque por proximidad.
 - [ ] Ataque automático opcional.
 - [ ] Primeras habilidades y pociones.
-- [ ] IA básica de monstruos.
+- [ ] Sistema de muerte, reaparición y recuperación.
+
+**Pendiente de validación:** el código de combate se incorporó al repositorio, pero aún debe ejecutarse en Godot 4 y probarse en teclado y pantalla táctil. Los gráficos de jugador y enemigos siguen siendo provisionales.
 
 ## Etapa 5 — Progresión
 - [ ] Experiencia y niveles.
