@@ -61,7 +61,7 @@ func take_damage(amount: int) -> void:
 
 func _draw() -> void:
 	var tint := Color.WHITE if hurt_timer <= 0.0 else Color(1.0, 0.45, 0.45, 1.0)
-	draw_ellipse(Vector2(0, 12), Vector2(15, 5), Color(0, 0, 0, 0.22))
+	_draw_shadow_ellipse(Vector2(0, 12), Vector2(15, 5), Color(0, 0, 0, 0.22))
 	draw_circle(Vector2.ZERO, 13.0, body_color * tint)
 	draw_circle(Vector2(-5, -4), 4.0, body_color.lightened(0.22) * tint)
 	draw_circle(Vector2(5, -4), 4.0, body_color.lightened(0.22) * tint)
@@ -70,7 +70,7 @@ func _draw() -> void:
 	draw_rect(Rect2(-18, -25, 36, 4), Color("#392d2a"))
 	draw_rect(Rect2(-18, -25, 36.0 * float(health) / float(max_health), 4), Color("#d94b45"))
 
-func draw_ellipse(center: Vector2, radius: Vector2, color: Color) -> void:
-	draw_set_transform(center)
+func _draw_shadow_ellipse(center: Vector2, radius: Vector2, color: Color) -> void:
+	draw_set_transform(center, 0.0, Vector2(1.0, radius.y / maxf(radius.x, 0.001)))
 	draw_circle(Vector2.ZERO, radius.x, color)
 	draw_set_transform(Vector2.ZERO)
