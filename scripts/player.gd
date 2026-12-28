@@ -11,7 +11,10 @@ const WORLD_RECT := Rect2(20.0, 20.0, 1760.0, 1160.0)
 var health: int
 var facing_direction: Vector2 = Vector2.DOWN
 var hurt_cooldown: float = 0.0
+var hurt_visual_timer: float = 0.0
 var is_defeated: bool = false
+
+@onready var animated_sprite: AnimatedSprite2D = $AnimatedSprite2D
 
 func _ready() -> void:
 	health = max_health
@@ -21,13 +24,18 @@ func _ready() -> void:
 		camera.limit_top = int(WORLD_RECT.position.y)
 		camera.limit_right = int(WORLD_RECT.end.x)
 		camera.limit_bottom = int(WORLD_RECT.end.y)
+	_update_animation(false)
 	health_changed.emit(health, max_health)
 
 func _physics_process(delta: float) -> void:
 	hurt_cooldown = maxf(0.0, hurt_cooldown - delta)
+	hurt_visual_timer = maxf(0.0, hurt_visual_timer - delta)
+	if animated_sprite:
+		animated_sprite.modulate = Color(1.0, 0.55, 0.55) if hurt_visual_timer > 0.0 else Color.WHITE
 	if is_defeated:
 		velocity = Vector2.ZERO
 		return
+
 	var direction := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	if direction.length_squared() > 0.01:
 		facing_direction = direction.normalized()
@@ -35,27 +43,29 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	position.x = clampf(position.x, WORLD_RECT.position.x, WORLD_RECT.end.x)
 	position.y = clampf(position.y, WORLD_RECT.position.y, WORLD_RECT.end.y)
-	queue_redraw()
+	_update_animation(direction.length_squared() > 0.01)
+
+func _update_animation(is_moving: bool) -> void:
+	if not animated_sprite:
+		return
+	var suffix := "down"
+	if absf(facing_direction.x) > absf(facing_direction.y):
+		suffix = "right" if facing_direction.x > 0.0 else "left"
+	else:
+		suffix = "down" if facing_direction.y > 0.0 else "up"
+	var animation_name := ("walk_" if is_moving else "idle_") + suffix
+	if animated_sprite.animation != animation_name:
+		animated_sprite.play(animation_name)
+	elif not animated_sprite.is_playing():
+		animated_sprite.play()
 
 func take_damage(amount: int) -> void:
 	if amount <= 0 or is_defeated or hurt_cooldown > 0.0:
 		return
 	health = maxi(0, health - amount)
 	hurt_cooldown = 0.55
+	hurt_visual_timer = 0.16
 	health_changed.emit(health, max_health)
 	if health == 0:
 		is_defeated = true
 		defeated.emit()
-	queue_redraw()
-
-func _draw() -> void:
-	var body_color := Color("#315d9a")
-	if hurt_cooldown > 0.0:
-		body_color = Color("#d76b62")
-	draw_circle(Vector2(0, 8), 11.0, Color(0, 0, 0, 0.18))
-	draw_rect(Rect2(-9, -3, 18, 16), body_color)
-	draw_rect(Rect2(-7, -15, 14, 13), Color("#e7b98b"))
-	draw_rect(Rect2(-8, -17, 16, 6), Color("#6a4630"))
-	draw_rect(Rect2(-6, 11, 5, 7), Color("#4a382e"))
-	draw_rect(Rect2(2, 11, 5, 7), Color("#4a382e"))
-	draw_rect(Rect2(5, -10, 2, 2), Color("#29251f"))
