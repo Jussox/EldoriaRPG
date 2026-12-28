@@ -18,6 +18,7 @@ var enemies: Array[Node2D] = []
 var quest_manager: Node
 var combat_manager: Node
 var quest_tracker_label: Label
+var health_label: Label
 var clue_positions: Array[Vector2] = [Vector2(1390, 360), Vector2(1510, 590), Vector2(1600, 820)]
 var clue_found: Array[bool] = [false, false, false]
 var experience: int = 0
@@ -36,6 +37,8 @@ func _ready() -> void:
 	combat_manager.register_player(player)
 	combat_manager.combat_message.connect(_show_message)
 	combat_manager.rewards_gained.connect(_on_rewards_gained)
+	player.health_changed.connect(_on_player_health_changed)
+	player.defeated.connect(_on_player_defeated)
 	_create_npcs()
 	_create_enemies()
 	_make_ui()
@@ -212,6 +215,9 @@ func _make_ui() -> void:
 	quest_tracker_label.text = "MISIÓN\nHabla con Alden"
 	quest_tracker_label.add_theme_font_size_override("font_size", 12)
 	vbox.add_child(quest_tracker_label)
+	health_label = Label.new()
+	health_label.text = "PV: %d/%d" % [player.health, player.max_health]
+	vbox.add_child(health_label)
 	message_label = Label.new()
 	message_label.position = Vector2(220, 18)
 	message_label.size = Vector2(520, 54)
@@ -327,6 +333,13 @@ func _refresh_quest_tracker() -> void:
 func _on_rewards_gained(exp_reward: int, gold_reward: int) -> void:
 	experience += exp_reward
 	gold += gold_reward
+
+func _on_player_health_changed(current: int, maximum: int) -> void:
+	if health_label != null:
+		health_label.text = "PV: %d/%d" % [current, maximum]
+
+func _on_player_defeated() -> void:
+	_show_message("Has caído en combate. La recuperación todavía está pendiente de implementar.")
 
 func _show_message(message: String) -> void:
 	if message_label == null:
