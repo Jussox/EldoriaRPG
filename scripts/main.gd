@@ -2,7 +2,9 @@ extends Node2D
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/Player.tscn")
 const NPC_SCENE: PackedScene = preload("res://scenes/NPC.tscn")
+const ENEMY_SCENE: PackedScene = preload("res://scenes/Enemy.tscn")
 const QUEST_MANAGER_SCRIPT = preload("res://scripts/quest_manager.gd")
+const COMBAT_MANAGER_SCRIPT = preload("res://scripts/combat_manager.gd")
 const WORLD_SIZE := Vector2(1800.0, 1200.0)
 
 var player: CharacterBody2D
@@ -12,7 +14,9 @@ var game_minutes: float = 8.0 * 60.0
 var message_timer: float = 0.0
 var collected_herbs: int = 0
 var npcs: Array[Node2D] = []
+var enemies: Array[Node2D] = []
 var quest_manager: Node
+var combat_manager: Node
 var quest_tracker_label: Label
 var clue_positions: Array[Vector2] = [Vector2(1390, 360), Vector2(1510, 590), Vector2(1600, 820)]
 var clue_found: Array[bool] = [false, false, false]
@@ -27,9 +31,15 @@ func _ready() -> void:
 	quest_manager = QUEST_MANAGER_SCRIPT.new()
 	add_child(quest_manager)
 	quest_manager.quest_updated.connect(_refresh_quest_tracker)
+	combat_manager = COMBAT_MANAGER_SCRIPT.new()
+	add_child(combat_manager)
+	combat_manager.register_player(player)
+	combat_manager.combat_message.connect(_show_message)
+	combat_manager.rewards_gained.connect(_on_rewards_gained)
 	_create_npcs()
+	_create_enemies()
 	_make_ui()
-	_show_message("¡Bienvenido a Villa Roble! Explora con WASD o los controles táctiles.")
+	_show_message("¡Bienvenido a Villa Roble! Explora con WASD, interactúa con E y combate con ESPACIO.")
 
 func _process(delta: float) -> void:
 	game_minutes += delta * (2.0 / 3.0)
@@ -46,22 +56,17 @@ func _process(delta: float) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event.is_action_pressed("interact"):
 		_interact()
+	elif event.is_action_pressed("attack"):
+		combat_manager.attack()
 
 func _create_world_collisions() -> void:
-	# Límites del río: el puente central queda libre para cruzar.
 	_add_rect_obstacle(Vector2(1185, 270), Vector2(130, 540))
 	_add_rect_obstacle(Vector2(1185, 945), Vector2(130, 510))
-
-	# Casas: paredes y parte trasera; se deja libre el frente.
 	_add_house_obstacles(Vector2(180, 340))
 	_add_house_obstacles(Vector2(690, 340))
 	_add_house_obstacles(Vector2(180, 760))
 	_add_house_obstacles(Vector2(690, 760))
-
-	# Pozo de la plaza.
 	_add_circle_obstacle(Vector2(480, 550), 37.0)
-
-	# Árboles del escenario.
 	for p in [Vector2(80,120), Vector2(180,130), Vector2(290,160), Vector2(780,120),
 		Vector2(900,180), Vector2(1020,130), Vector2(1370,160), Vector2(1510,110),
 		Vector2(1600,260), Vector2(150,980), Vector2(300,1080), Vector2(820,1030),
@@ -114,8 +119,27 @@ func _create_npcs() -> void:
 		add_child(npc)
 		npcs.append(npc)
 
+func _create_enemies() -> void:
+	var spawn_data := [
+		{"name": "Slime verde", "position": Vector2(1390, 360), "color": Color("#79c943"), "health": 30, "damage": 5, "exp": 8, "gold": 2},
+		{"name": "Slime azul", "position": Vector2(1510, 590), "color": Color("#48b9e8"), "health": 36, "damage": 6, "exp": 10, "gold": 3},
+		{"name": "Conejo salvaje", "position": Vector2(1600, 820), "color": Color("#d7d0c6"), "health": 24, "damage": 4, "exp": 7, "gold": 1}
+	]
+	for data in spawn_data:
+		var enemy = ENEMY_SCENE.instantiate()
+		enemy.enemy_name = data["name"]
+		enemy.position = data["position"]
+		enemy.body_color = data["color"]
+		enemy.max_health = data["health"]
+		enemy.attack_damage = data["damage"]
+		enemy.experience_reward = data["exp"]
+		enemy.gold_reward = data["gold"]
+		enemy.target = player
+		enemy.defeated.connect(combat_manager.on_enemy_defeated)
+		add_child(enemy)
+		enemies.append(enemy)
+
 func _draw() -> void:
-	# Pradera de Villa Roble.
 	draw_rect(Rect2(Vector2.ZERO, WORLD_SIZE), Color("#6f9d58"))
 	for x in range(0, 1800, 48):
 		for y in range(0, 1200, 48):
@@ -123,41 +147,30 @@ func _draw() -> void:
 				draw_rect(Rect2(x, y, 48, 48), Color("#75a45d"))
 			if ((x * 7 + y * 3) % 11) == 0:
 				draw_circle(Vector2(x + 17, y + 20), 2.0, Color("#a6bd69"))
-
-	# Camino central y sendero hacia el norte.
 	draw_rect(Rect2(0, 560, 1800, 112), Color("#b89a68"))
 	draw_rect(Rect2(430, 0, 115, 1200), Color("#b89a68"))
-
-	# Río y puente.
 	draw_rect(Rect2(1120, 0, 130, 1200), Color("#4c9db0"))
 	for y in range(20, 1200, 75):
 		draw_line(Vector2(1135, y), Vector2(1235, y + 20), Color("#80c5cf"), 4.0)
 	draw_rect(Rect2(1095, 540, 180, 150), Color("#9b7952"))
 	for x in range(1105, 1270, 30):
 		draw_line(Vector2(x, 545), Vector2(x, 685), Color("#634c39"), 4.0)
-
-	# Plaza y pozo.
 	draw_rect(Rect2(330, 420, 300, 260), Color("#c5a778"))
 	draw_circle(Vector2(480, 550), 39.0, Color("#7a6348"))
 	draw_circle(Vector2(480, 550), 28.0, Color("#4c9db0"))
-
 	_draw_house(Vector2(180, 340), Color("#a85f45"), "POSADA")
 	_draw_house(Vector2(690, 340), Color("#8c6a9f"), "TIENDA")
 	_draw_house(Vector2(180, 760), Color("#9b744e"), "HERRERÍA")
 	_draw_house(Vector2(690, 760), Color("#bd9a55"), "ALCALDÍA")
-
 	for p in [Vector2(80,120), Vector2(180,130), Vector2(290,160), Vector2(780,120),
 		Vector2(900,180), Vector2(1020,130), Vector2(1370,160), Vector2(1510,110),
 		Vector2(1600,260), Vector2(150,980), Vector2(300,1080), Vector2(820,1030),
 		Vector2(970,940), Vector2(1370,900), Vector2(1510,1050), Vector2(1690,960)]:
 		_draw_tree(p)
-
 	for p in [Vector2(850,520), Vector2(940,720), Vector2(1010,820), Vector2(1380,650), Vector2(1580,500)]:
 		draw_circle(p, 8.0, Color("#d5c95a"))
 		draw_line(p, p + Vector2(-7,-12), Color("#3d7845"), 4.0)
 		draw_line(p, p + Vector2(7,-12), Color("#3d7845"), 4.0)
-
-	# Marcas de investigación visibles cuando la misión está activa.
 	if quest_manager != null and quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
 		for i in range(clue_positions.size()):
 			if not clue_found[i]:
@@ -182,7 +195,6 @@ func _draw_tree(pos: Vector2) -> void:
 func _make_ui() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
-
 	var panel := PanelContainer.new()
 	panel.position = Vector2(14, 14)
 	panel.custom_minimum_size = Vector2(190, 62)
@@ -200,25 +212,21 @@ func _make_ui() -> void:
 	quest_tracker_label.text = "MISIÓN\nHabla con Alden"
 	quest_tracker_label.add_theme_font_size_override("font_size", 12)
 	vbox.add_child(quest_tracker_label)
-
 	message_label = Label.new()
 	message_label.position = Vector2(220, 18)
 	message_label.size = Vector2(520, 54)
 	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	message_label.add_theme_color_override("font_color", Color("#fff5d9"))
 	layer.add_child(message_label)
-
 	var help := Label.new()
-	help.text = "WASD / flechas: mover   E: interactuar"
+	help.text = "WASD / flechas: mover   E: interactuar   ESPACIO: atacar"
 	help.position = Vector2(14, 510)
 	help.add_theme_color_override("font_color", Color("#fff5d9"))
 	layer.add_child(help)
-
 	_add_touch_button(layer, "▲", Vector2(92, 390), "move_up")
 	_add_touch_button(layer, "▼", Vector2(92, 462), "move_down")
 	_add_touch_button(layer, "◀", Vector2(20, 426), "move_left")
 	_add_touch_button(layer, "▶", Vector2(164, 426), "move_right")
-
 	var action := Button.new()
 	action.text = "E"
 	action.position = Vector2(850, 430)
@@ -226,7 +234,13 @@ func _make_ui() -> void:
 	action.add_theme_font_size_override("font_size", 24)
 	action.pressed.connect(_interact)
 	layer.add_child(action)
-
+	var attack_button := Button.new()
+	attack_button.text = "⚔"
+	attack_button.position = Vector2(760, 430)
+	attack_button.size = Vector2(76, 76)
+	attack_button.add_theme_font_size_override("font_size", 24)
+	attack_button.pressed.connect(combat_manager.attack)
+	layer.add_child(attack_button)
 	var mini := ColorRect.new()
 	mini.position = Vector2(790, 14)
 	mini.size = Vector2(155, 100)
@@ -310,7 +324,13 @@ func _refresh_quest_tracker() -> void:
 		quest_tracker_label.text = quest_manager.get_tracker_text()
 	queue_redraw()
 
+func _on_rewards_gained(exp_reward: int, gold_reward: int) -> void:
+	experience += exp_reward
+	gold += gold_reward
+
 func _show_message(message: String) -> void:
+	if message_label == null:
+		return
 	message_label.text = message
 	message_label.visible = true
 	message_timer = 4.0
