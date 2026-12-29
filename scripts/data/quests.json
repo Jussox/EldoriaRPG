@@ -84,8 +84,8 @@
 		"min_level": 1,
 		"requires": ["ecos_bosque"],
 		"hidden": false,
-		"description": "Misión diaria: derrota 2 Slimes verdes en el Bosque Susurrante para mantener seguro el puente.",
-		"objective": {"type": "kill", "target": "Slime verde", "required": 2},
+		"description": "Misión diaria: derrota 2 slimes en el Bosque Susurrante para mantener seguro el puente.",
+		"objective": {"type": "kill", "target": "slime", "required": 2},
 		"rewards": {"exp": 30, "gold": 15, "friendship": 5, "reputation": 8, "items": []},
 		"dialogues": {
 			"offer": "Cada día aparecen más slimes junto al camino. ¿Puedes encargarte de 2 Slimes verdes hoy?",

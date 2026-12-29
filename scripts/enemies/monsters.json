@@ -2,6 +2,7 @@
 	{
 		"id": "slime_verde",
 		"name": "Slime verde",
+		"family": "slime",
 		"level": 1,
 		"health": 30,
 		"attack": 5,
@@ -25,6 +26,7 @@
 	{
 		"id": "slime_azul",
 		"name": "Slime azul",
+		"family": "slime",
 		"level": 2,
 		"health": 36,
 		"attack": 6,
@@ -47,6 +49,7 @@
 	{
 		"id": "conejo_salvaje",
 		"name": "Conejo salvaje",
+		"family": "conejo",
 		"level": 1,
 		"health": 24,
 		"attack": 4,
@@ -69,6 +72,7 @@
 	{
 		"id": "slime_elite",
 		"name": "Slime ancestral",
+		"family": "slime",
 		"level": 4,
 		"health": 85,
 		"attack": 10,
@@ -94,6 +98,7 @@
 	{
 		"id": "jefe_raiz",
 		"name": "Guardián de las Raíces",
+		"family": "jefe",
 		"level": 6,
 		"health": 180,
 		"attack": 14,

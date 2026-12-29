@@ -204,16 +204,18 @@ func complete_quest(qid: String, current_day: int = 1) -> Dictionary:
 	quest_updated.emit()
 	return rewards
 
-func on_enemy_killed(enemy_name: String) -> void:
+func on_enemy_killed(enemy_name: String, enemy_family: String = "") -> void:
 	var changed := false
 	for qid in active_quests.keys():
 		var obj: Dictionary = get_def(qid).get("objective", {})
-		if str(obj.get("type", "")) == "kill" and str(obj.get("target", "")) == enemy_name:
-			var req := get_required(qid)
-			var cur := int(active_quests[qid].get("progress", 0))
-			if cur < req:
-				active_quests[qid]["progress"] = cur + 1
-				changed = true
+		if str(obj.get("type", "")) == "kill":
+			var target := str(obj.get("target", ""))
+			if target == enemy_name or (not enemy_family.is_empty() and target == enemy_family):
+				var req := get_required(qid)
+				var cur := int(active_quests[qid].get("progress", 0))
+				if cur < req:
+					active_quests[qid]["progress"] = cur + 1
+					changed = true
 	if changed:
 		quest_updated.emit()
 

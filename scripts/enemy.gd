@@ -6,6 +6,7 @@ signal enemy_message(message: String)
 
 @export var enemy_id: String = ""
 @export var enemy_name: String = "Slime verde"
+@export var family: String = ""
 @export var level: int = 1
 @export var max_health: int = 30
 @export var defense: int = 0
@@ -33,6 +34,7 @@ var wander_timer := 0.0
 
 var is_elite: bool = false
 var is_boss: bool = false
+var _dead: bool = false
 var weaknesses: Array = []
 var resistances: Array = []
 var loot_table: Array = []
@@ -189,7 +191,7 @@ func _update_statuses(delta: float) -> void:
 			poison_dps = 0
 
 func take_damage(amount: int, damage_type: String = "fisico", ignore_defense: bool = false) -> void:
-	if amount <= 0 or health <= 0:
+	if amount <= 0 or health <= 0 or _dead:
 		return
 	var effective := float(amount) if ignore_defense else float(maxi(1, amount - defense))
 	if weaknesses.has(damage_type):
@@ -206,6 +208,7 @@ func take_damage(amount: int, damage_type: String = "fisico", ignore_defense: bo
 		enemy_message.emit("¡%s entra en Fase 2! Sus ataques son más rápidos y peligrosos." % enemy_name)
 	queue_redraw()
 	if health == 0:
+		_dead = true
 		defeated.emit(self, experience_reward, gold_reward)
 		queue_free()
 

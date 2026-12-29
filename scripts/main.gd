@@ -101,6 +101,7 @@ func _start_game(save_data: Dictionary, new_character: Dictionary) -> void:
 	enemy_spawner = ENEMY_SPAWNER_SCRIPT.new()
 	add_child(enemy_spawner)
 	enemy_spawner.setup(self, player, combat_manager)
+	enemy_spawner.enemy_killed.connect(_on_enemy_quest_killed)
 	interaction_manager = INTERACTION_MANAGER_SCRIPT.new()
 	add_child(interaction_manager)
 	zone_manager = ZONE_MANAGER_SCRIPT.new()
@@ -220,9 +221,11 @@ func _refresh_quest_tracker() -> void:
 func _on_rewards_gained(exp_reward: int, gold_reward: int) -> void:
 	experience += exp_reward
 	gold += gold_reward
-	var last_name := str(enemy_spawner.dead_enemies[-1]) if not enemy_spawner.dead_enemies.is_empty() else ""
-	if quest_manager != null and not last_name.is_empty():
-		quest_manager.on_enemy_killed(last_name)
+
+func _on_enemy_quest_killed(enemy: EldoriaEnemy) -> void:
+	if quest_manager != null:
+		quest_manager.on_enemy_killed(enemy.enemy_name, enemy.family)
+		_save_game()
 
 func _on_player_health_changed(_current: int, _maximum: int) -> void:
 	pass

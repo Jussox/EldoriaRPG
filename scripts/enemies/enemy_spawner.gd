@@ -1,6 +1,8 @@
 extends Node
 # Creación, seguimiento, botín, reaparición y selección de enemigos desde monsters.json.
 
+signal enemy_killed(enemy: EldoriaEnemy)
+
 const ENEMY_SCENE: PackedScene = preload("res://scenes/Enemy.tscn")
 const DATA_PATH := "res://scripts/enemies/monsters.json"
 const RESPAWN_SECONDS := 30.0
@@ -68,6 +70,7 @@ func spawn_enemies() -> void:
 		var enemy = ENEMY_SCENE.instantiate()
 		enemy.enemy_id = str(data.get("id", ""))
 		enemy.enemy_name = name_str
+		enemy.family = str(data.get("family", ""))
 		enemy.level = int(data.get("level", 1))
 		enemy.behavior = str(data.get("behavior", "agresivo"))
 		enemy.position = _parse_position(data.get("position", {}))
@@ -115,6 +118,7 @@ func select_at(point: Vector2) -> bool:
 
 func _on_enemy_killed(enemy: EldoriaEnemy, _exp: int, _gold: int) -> void:
 	dead_enemies.append(enemy.enemy_name)
+	enemy_killed.emit(enemy)
 	if inventory == null or enemy.loot_table.is_empty():
 		return
 	var drops: Array[String] = []
