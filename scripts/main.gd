@@ -119,6 +119,8 @@ func _start_game(save_data: Dictionary, new_character: Dictionary) -> void:
 	_load_game_data(save_data)
 	_setup_inventory(save_data)
 	interaction_manager.inventory = inventory
+	enemy_spawner.inventory = inventory
+	combat_manager.progression = progression
 	_setup_hud()
 	interaction_manager.message_requested.connect(hud.show_message)
 	interaction_manager.message_hidden.connect(hud.hide_message)
@@ -206,7 +208,6 @@ func _refresh_quest_tracker() -> void:
 func _on_rewards_gained(exp_reward: int, gold_reward: int) -> void:
 	experience += exp_reward
 	gold += gold_reward
-	inventory.add("gel")  # botín provisional
 
 func _on_player_health_changed(_current: int, _maximum: int) -> void:
 	pass
@@ -308,6 +309,8 @@ func _revive(to_town: bool) -> void:
 	if hud != null:
 		hud.hide_revive()
 	player.is_defeated = false
+	if player.has_method("clear_statuses"):
+		player.clear_statuses()
 	player.health = player.max_health
 	player.hurt_cooldown = 3.0
 	player.health_changed.emit(player.health, player.max_health)

@@ -104,7 +104,7 @@ func can_use(i: int) -> bool:
 
 func use_skill(i: int) -> void:
 	var player = game.player
-	if not can_use(i) or player.is_defeated:
+	if not can_use(i) or player.is_defeated or player.stun_timer > 0.0:
 		return
 	var s := skill(i)
 	var stat: String = class_data()["power"]
@@ -153,7 +153,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			return
 	var key := (event as InputEventKey).physical_keycode
 	if key >= KEY_1 and key <= KEY_3:
-		use_skill(key - KEY_1)
+		game.combat_manager.prepare_skill(key - KEY_1)
 	elif key == KEY_F9 and OS.is_debug_build():  # solo para probar
 		game.experience += 100
 		game._save_game()

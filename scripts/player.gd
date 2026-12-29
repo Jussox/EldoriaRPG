@@ -14,6 +14,10 @@ var hurt_cooldown: float = 0.0
 var hurt_visual_timer: float = 0.0
 var is_defeated: bool = false
 var defense: int = 0
+var poison_timer: float = 0.0
+var poison_dps: int = 0
+var poison_tick_timer: float = 0.0
+var stun_timer: float = 0.0
 
 @onready var animated_sprite: AnimatedSprite2D = $AnimatedSprite2D
 
@@ -40,6 +44,15 @@ func _physics_process(delta: float) -> void:
 		animated_sprite.modulate = Color(1.0, 0.55, 0.55) if hurt_visual_timer > 0.0 else Color.WHITE
 	if is_defeated:
 		velocity = Vector2.ZERO
+		return
+	_update_statuses(delta)
+	if is_defeated:
+		velocity = Vector2.ZERO
+		return
+	if stun_timer > 0.0:
+		velocity = Vector2.ZERO
+		move_and_slide()
+		_update_animation(false)
 		return
 
 	var direction := Input.get_vector("move_left", "move_right", "move_up", "move_down")
@@ -74,4 +87,49 @@ func take_damage(amount: int) -> void:
 	health_changed.emit(health, max_health)
 	if health == 0:
 		is_defeated = true
+		clear_statuses()
 		defeated.emit()
+
+func apply_status(status_type: String, duration: float, value: float = 0.0) -> void:
+	if is_defeated or duration <= 0.0:
+		return
+	match status_type:
+		"veneno":
+			poison_timer = maxf(poison_timer, duration)
+			poison_dps = maxi(poison_dps, maxi(1, int(value)))
+			if poison_tick_timer <= 0.0:
+				poison_tick_timer = 1.0
+		"aturdimiento":
+			stun_timer = maxf(stun_timer, duration)
+
+func clear_statuses() -> void:
+	poison_timer = 0.0
+	poison_dps = 0
+	poison_tick_timer = 0.0
+	stun_timer = 0.0
+
+func status_text() -> String:
+	var parts: Array[String] = []
+	if poison_timer > 0.0:
+		parts.append("VENENO %ds" % ceili(poison_timer))
+	if stun_timer > 0.0:
+		parts.append("ATURDIDO %ds" % ceili(stun_timer))
+	return " · ".join(parts)
+
+func _update_statuses(delta: float) -> void:
+	if stun_timer > 0.0:
+		stun_timer = maxf(0.0, stun_timer - delta)
+	if poison_timer > 0.0:
+		poison_timer = maxf(0.0, poison_timer - delta)
+		poison_tick_timer -= delta
+		if poison_tick_timer <= 0.0:
+			poison_tick_timer = 1.0
+			health = maxi(0, health - poison_dps)
+			hurt_visual_timer = 0.12
+			health_changed.emit(health, max_health)
+			if health == 0:
+				is_defeated = true
+				clear_statuses()
+				defeated.emit()
+		if poison_timer <= 0.0:
+			poison_dps = 0

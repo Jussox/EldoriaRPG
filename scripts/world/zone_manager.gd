@@ -126,11 +126,19 @@ func _draw() -> void:
 	draw_texture_rect(FOREST_TEXTURE if in_forest else MAP_TEXTURE, Rect2(Vector2.ZERO, WORLD_SIZE), false)
 	if not in_forest:
 		_draw_inn_bed()
+	else:
+		_draw_boss_arena()
 	if in_forest and _quest_manager != null and _quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
 		for i in range(_clue_positions.size()):
 			if i < _clue_found.size() and not _clue_found[i]:
 				draw_circle(_clue_positions[i], 13.0, Color("#d8c56b"))
 				draw_circle(_clue_positions[i], 6.0, Color("#fff0a8"))
+
+func _draw_boss_arena() -> void:
+	var center := Vector2(1350, 640)
+	draw_circle(center, 110.0, Color(0.45, 0.12, 0.12, 0.22))
+	draw_arc(center, 110.0, 0.0, TAU, 48, Color(0.85, 0.28, 0.24, 0.72), 3.0)
+	draw_string(ThemeDB.fallback_font, center + Vector2(-90, -118), "ZONA DE JEFE (PRUEBA)", HORIZONTAL_ALIGNMENT_CENTER, 180.0, 12, Color("#ffbfb3"))
 
 func _draw_inn_bed() -> void:
 	var bed_rect := Rect2(Vector2(375, 349), Vector2(40, 32))

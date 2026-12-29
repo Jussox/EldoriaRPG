@@ -272,7 +272,7 @@ func _build_controls() -> void:
 	potion_button = _button("Poción\n0", _hud_pos(Vector2(672, 318)), Vector2(84, 58), 12, _use_quick_potion)
 	auto_button = _button("Auto\nno", _hud_pos(Vector2(672, 384)), Vector2(84, 58), 13, _toggle_auto)
 	for i in SKILL_POSITIONS.size():
-		skill_buttons.append(_button("", _hud_pos(SKILL_POSITIONS[i]), Vector2(84, 72), 13, progression.use_skill.bind(i)))
+		skill_buttons.append(_button("", _hud_pos(SKILL_POSITIONS[i]), Vector2(84, 72), 13, func(): game.combat_manager.prepare_skill(i)))
 	interact_button = _button("Interactuar", _hud_pos(Vector2(764, 448)), Vector2(76, 76), 13, func(): game._interact())
 	_button("⚔", _hud_pos(Vector2(856, 436)), Vector2(88, 88), 30, func(): game.combat_manager.attack())
 
@@ -583,12 +583,22 @@ func _update_status_panel() -> void:
 	exp_value_label.text = "EXP %d/%d" % [game.experience, int(next_exp)]
 
 	gold_label.text = "Oro: %d" % game.gold
+	var p_status: String = p.status_text() if p.has_method("status_text") else ""
+	if not p_status.is_empty():
+		gold_label.text += " · " + p_status
 
 func _update_target_panel() -> void:
 	var t = game.combat_manager.current_target if game.combat_manager != null else null
 	if is_instance_valid(t):
 		target_panel.visible = true
-		target_name_label.text = "%s  (%d/%d)" % [t.enemy_name, t.health, t.max_health]
+		var tag: String = t.display_tag() if t.has_method("display_tag") else ""
+		var st: String = t.status_text() if t.has_method("status_text") else ""
+		var name_text := "%s Nv%d" % [t.enemy_name, int(t.get("level"))]
+		if not tag.is_empty():
+			name_text += " " + tag
+		if not st.is_empty():
+			name_text += " · " + st
+		target_name_label.text = "%s (%d/%d)" % [name_text, t.health, t.max_health]
 		target_hp_bar.max_value = maxf(1.0, float(t.max_health))
 		target_hp_bar.value = float(t.health)
 	else:
