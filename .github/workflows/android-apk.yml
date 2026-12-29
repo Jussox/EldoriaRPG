@@ -50,6 +50,7 @@ jobs:
           "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Export Godot project
+        id: export
         uses: firebelley/godot-export@v8.0.0
         with:
           godot_executable_download_url: "https://downloads.godotengine.org/?flavor=stable&platform=linux.64&slug=linux.x86_64.zip&version=4.8"
@@ -63,6 +64,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Eldoria-Android-APK
-          path: build/Eldoria.apk
+          path: ${{ steps.export.outputs.build_directory }}/Android Debug/Eldoria.apk
           if-no-files-found: error
           retention-days: 14
