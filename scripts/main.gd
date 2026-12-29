@@ -14,7 +14,19 @@ const NPC_MANAGER_SCRIPT = preload("res://scripts/npcs/npc_manager.gd")
 const ENEMY_SPAWNER_SCRIPT = preload("res://scripts/enemies/enemy_spawner.gd")
 const ZONE_MANAGER_SCRIPT = preload("res://scripts/world/zone_manager.gd")
 const INTERACTION_MANAGER_SCRIPT = preload("res://scripts/interaction_manager.gd")
+const START_SCREEN_SCRIPT = preload("res://scripts/ui/start_screen.gd")
 const SAVE_VERSION := 1
+const DEFAULT_CHARACTER := {
+	"name": "Aventurero",
+	"gender": "Masculino",
+	"face": "Rostro 1",
+	"eyes": "Ojos 1",
+	"hair": "Corto",
+	"hair_color": "Castaño",
+	"skin_tone": "Claro",
+	"outfit": "Túnica",
+	"accessory": "Ninguno",
+}
 
 var player: CharacterBody2D
 var day_night: Node
@@ -37,8 +49,35 @@ var base_attack_cooldown: float
 var base_health: int
 var base_attack: int
 var test_feathers := false
+var character_data: Dictionary = DEFAULT_CHARACTER.duplicate(true)
+var character_name: String:
+	get:
+		var n := str(character_data.get("name", "Aventurero")).strip_edges()
+		return n if not n.is_empty() else "Aventurero"
+var _game_started: bool = false
+var _start_screen: CanvasLayer
 
 func _ready() -> void:
+	_start_screen = START_SCREEN_SCRIPT.new()
+	_start_screen.has_existing_save = SAVE.has_save()
+	_start_screen.continue_requested.connect(_on_continue_requested)
+	_start_screen.new_game_confirmed.connect(_on_new_game_confirmed)
+	add_child(_start_screen)
+
+func _on_continue_requested() -> void:
+	_start_screen.queue_free()
+	_start_screen = null
+	_start_game(SAVE.load_data(), {})
+
+func _on_new_game_confirmed(new_character: Dictionary) -> void:
+	if SAVE.has_save():
+		SAVE.archive_save_for_new_game()
+	_start_screen.queue_free()
+	_start_screen = null
+	_start_game({}, new_character)
+
+func _start_game(save_data: Dictionary, new_character: Dictionary) -> void:
+	_game_started = true
 	player = PLAYER_SCENE.instantiate()
 	add_child(player)
 	player.position = Vector2(850, 575)
@@ -70,11 +109,13 @@ func _ready() -> void:
 	interaction_manager.setup(player, npc_manager, zone_manager, quest_manager)
 	interaction_manager.clues_changed.connect(zone_manager.queue_redraw)
 	interaction_manager.save_requested.connect(_save_game)
+	interaction_manager.sleep_requested.connect(_sleep_at_inn)
 	interaction_manager.quest_rewarded.connect(func(exp_reward: int, gold_reward: int):
 		experience += exp_reward
 		gold += gold_reward)
 
-	var save_data := SAVE.load_data()
+	if not new_character.is_empty():
+		character_data = _merge_character(new_character)
 	_load_game_data(save_data)
 	_setup_inventory(save_data)
 	interaction_manager.inventory = inventory
@@ -87,7 +128,26 @@ func _ready() -> void:
 	_refresh_quest_tracker()
 	day_night.emit_current()
 	if save_data.is_empty():
-		_show_message("¡Bienvenido a Villa Roble! Muévete con el joystick, interactúa con E y combate con ⚔.")
+		_show_message("¡Bienvenido a Villa Roble, %s! Muévete con el joystick, interactúa con E y combate con ⚔." % character_name)
+
+func _merge_character(raw: Dictionary) -> Dictionary:
+	var result := DEFAULT_CHARACTER.duplicate(true)
+	for k in DEFAULT_CHARACTER.keys():
+		if raw.has(k):
+			result[k] = raw[k]
+	var trimmed := str(result["name"]).strip_edges()
+	result["name"] = trimmed if not trimmed.is_empty() else "Aventurero"
+	return result
+
+func _sleep_at_inn() -> void:
+	if player.is_defeated:
+		return
+	player.health = player.max_health
+	player.health_changed.emit(player.health, player.max_health)
+	progression.mp = progression.max_mp()
+	day_night.sleep_until_morning()
+	_save_game()
+	_show_message("Has descansado en la posada. PV y PM recuperados. Día %d · 06:00." % day_night.day_number)
 
 func _load_game_data(data: Dictionary) -> void:
 	if data.is_empty():
@@ -104,6 +164,9 @@ func _load_game_data(data: Dictionary) -> void:
 
 	day_night.from_data(data)
 	interaction_manager.load_clues(data)
+	var saved_character = data.get("character", {})
+	if saved_character is Dictionary and not saved_character.is_empty():
+		character_data = _merge_character(saved_character)
 
 	var quest_data: Dictionary = data.get("quest", {})
 	var q_state = quest_data.get("state", data.get("quest_state", QUEST_MANAGER_SCRIPT.QuestState.NOT_STARTED))
@@ -115,7 +178,7 @@ func _load_game_data(data: Dictionary) -> void:
 	_refresh_quest_tracker()
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if _has_open_window():
+	if not _game_started or _has_open_window():
 		return
 	if event.is_action_pressed("interact"):
 		_interact()
@@ -214,6 +277,7 @@ func _on_leveled_up(new_level: int) -> void:
 func _save_game() -> void:
 	var save_dict := {
 		"save_version": SAVE_VERSION,
+		"character": character_data,
 		"inventory": inventory.to_data() if inventory != null else {},
 		"experience": experience,
 		"gold": gold,
@@ -235,7 +299,7 @@ func _save_game() -> void:
 	SAVE.save(save_dict)
 
 func _notification(what: int) -> void:
-	if inventory != null and what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_GO_BACK_REQUEST]:
+	if _game_started and inventory != null and what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_GO_BACK_REQUEST]:
 		_save_game()
 
 func _revive(to_town: bool) -> void:
@@ -252,7 +316,7 @@ func _revive(to_town: bool) -> void:
 			player.position = Vector2(850, 575)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _has_open_window():
+	if not _game_started or _has_open_window():
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		enemy_spawner.select_at(get_global_mouse_position())

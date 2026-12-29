@@ -17,6 +17,28 @@ static func save(data: Dictionary) -> void:
 		DirAccess.remove_absolute(PATH)
 	DirAccess.rename_absolute(tmp_path, PATH)
 
+static func has_save() -> bool:
+	return not load_data().is_empty()
+
+static func archive_save_for_new_game() -> String:
+	var source := PATH if not _read_file(PATH).is_empty() else PATH + ".bak"
+	if not FileAccess.file_exists(source):
+		return ""
+	var stamp := int(Time.get_unix_time_from_system())
+	var archive_path := "user://eldoria_save_backup_%d.json" % stamp
+	var suffix := 1
+	while FileAccess.file_exists(archive_path):
+		archive_path = "user://eldoria_save_backup_%d_%d.json" % [stamp, suffix]
+		suffix += 1
+	var err := DirAccess.copy_absolute(source, archive_path)
+	if err != OK:
+		return ""
+	if FileAccess.file_exists(PATH):
+		DirAccess.remove_absolute(PATH)
+	if FileAccess.file_exists(PATH + ".bak"):
+		DirAccess.remove_absolute(PATH + ".bak")
+	return archive_path
+
 static func load_data() -> Dictionary:
 	var data := _read_file(PATH)
 	if not data.is_empty():

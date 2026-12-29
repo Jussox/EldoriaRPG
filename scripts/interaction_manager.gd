@@ -6,10 +6,13 @@ signal message_hidden
 signal save_requested
 signal clues_changed
 signal quest_rewarded(exp_reward: int, gold_reward: int)
+signal sleep_requested
 
 const QUEST_MANAGER_SCRIPT = preload("res://scripts/quest_manager.gd")
 const HERB_SPOTS: Array[Vector2] = [Vector2(240, 540), Vector2(1405, 190), Vector2(508, 530)]
 const HERB_RESPAWN_SECONDS := 60.0
+const INN_BED_POS := Vector2(395, 365)
+const INN_BED_RADIUS := 60.0
 
 var clue_positions: Array[Vector2] = [Vector2(520, 270), Vector2(1080, 710), Vector2(1430, 260)]
 var clue_found: Array[bool] = [false, false, false]
@@ -51,6 +54,9 @@ func interact() -> void:
 		if not _try_investigation_clue(p):
 			show_message("No hay nada con lo que interactuar cerca.")
 		return
+	if p.distance_to(INN_BED_POS) <= INN_BED_RADIUS:
+		sleep_requested.emit()
+		return
 	var nearest_npc: Node2D = _npc_manager.find_nearest(p, 80.0)
 	if nearest_npc != null:
 		if nearest_npc.has_method("face_player"):
@@ -86,6 +92,8 @@ func get_context() -> Dictionary:
 				if not clue_found[i] and p.distance_to(clue_positions[i]) <= 65.0:
 					return {"enabled": true, "label": "Examinar"}
 		return {"enabled": false, "label": "Interactuar"}
+	if p.distance_to(INN_BED_POS) <= INN_BED_RADIUS:
+		return {"enabled": true, "label": "Dormir"}
 	if _npc_manager.find_nearest(p, 80.0) != null:
 		return {"enabled": true, "label": "Hablar"}
 	if _nearest_herb_spot(p) != -1:

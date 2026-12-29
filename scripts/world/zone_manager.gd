@@ -124,8 +124,17 @@ func _add_circle_obstacle(center: Vector2, radius: float) -> void:
 
 func _draw() -> void:
 	draw_texture_rect(FOREST_TEXTURE if in_forest else MAP_TEXTURE, Rect2(Vector2.ZERO, WORLD_SIZE), false)
+	if not in_forest:
+		_draw_inn_bed()
 	if in_forest and _quest_manager != null and _quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
 		for i in range(_clue_positions.size()):
 			if i < _clue_found.size() and not _clue_found[i]:
 				draw_circle(_clue_positions[i], 13.0, Color("#d8c56b"))
 				draw_circle(_clue_positions[i], 6.0, Color("#fff0a8"))
+
+func _draw_inn_bed() -> void:
+	var bed_rect := Rect2(Vector2(375, 349), Vector2(40, 32))
+	draw_rect(bed_rect, Color("#5b3a22"))
+	draw_rect(bed_rect.grow(-3), Color("#b94b4b"))
+	draw_rect(Rect2(Vector2(378, 352), Vector2(12, 26)), Color("#f2eadc"))
+	draw_rect(Rect2(Vector2(390, 352), Vector2(22, 26)), Color("#8f3434"))

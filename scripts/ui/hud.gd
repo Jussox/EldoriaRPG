@@ -564,7 +564,8 @@ func _update_status_panel() -> void:
 	if p == null:
 		return
 	var lvl: int = progression.level()
-	status_header.text = "Aventurero · %s Nv %d" % [progression.job, lvl]
+	var display_name: String = game.character_name if "character_name" in game else "Aventurero"
+	status_header.text = "%s · %s Nv %d" % [display_name, progression.job, lvl]
 
 	hp_bar.max_value = maxf(1.0, float(p.max_health))
 	hp_bar.value = float(p.health)

@@ -40,6 +40,13 @@ func emit_current() -> void:
 	_last_minute = minute()
 	time_changed.emit(_last_day, _last_hour, _last_minute)
 
+func sleep_until_morning() -> void:
+	const MORNING_MINUTES := 6.0 * 60.0
+	if game_minutes >= MORNING_MINUTES:
+		day_number += 1
+	game_minutes = MORNING_MINUTES
+	emit_current()
+
 func from_data(data: Dictionary) -> void:
 	game_minutes = float(data.get("game_minutes", DEFAULT_MINUTES))
 	day_number = int(data.get("day_number", DEFAULT_DAY))
