@@ -1,7 +1,6 @@
 extends Node2D
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/Player.tscn")
-const NPC_SCENE: PackedScene = preload("res://scenes/NPC.tscn")
 const ENEMY_SCENE: PackedScene = preload("res://scenes/Enemy.tscn")
 const QUEST_MANAGER_SCRIPT = preload("res://scripts/quest_manager.gd")
 const COMBAT_MANAGER_SCRIPT = preload("res://scripts/combat_manager.gd")
@@ -17,6 +16,7 @@ const PROGRESSION = preload("res://scripts/progression/progression.gd")
 const HUD = preload("res://scripts/ui/hud.gd")
 const CHARACTER_UI = preload("res://scripts/ui/character_ui.gd")
 const DAY_NIGHT_SCRIPT = preload("res://scripts/world/day_night.gd")
+const NPC_MANAGER_SCRIPT = preload("res://scripts/npcs/npc_manager.gd")
 const FEET := 18
 const WORLD_SIZE := Vector2(1672.0, 941.0)
 const SAVE_VERSION := 1
@@ -24,11 +24,10 @@ const HERB_SPOTS: Array[Vector2] = [Vector2(240, 540), Vector2(1405, 190), Vecto
 const HERB_RESPAWN_SECONDS := 60.0
 
 var player: CharacterBody2D
-var current_dialogue_npc: Node2D
 var day_night: Node
+var npc_manager: Node
 var message_timer: float = 0.0
 var herb_cooldowns: Array[float] = [0.0, 0.0, 0.0]
-var npcs: Array[Node2D] = []
 var enemies: Array[Node2D] = []
 var quest_manager: Node
 var combat_manager: Node
@@ -64,7 +63,9 @@ func _ready() -> void:
 	combat_manager.rewards_gained.connect(_on_rewards_gained)
 	player.health_changed.connect(_on_player_health_changed)
 	player.defeated.connect(_on_player_defeated)
-	_create_npcs()
+	npc_manager = NPC_MANAGER_SCRIPT.new()
+	add_child(npc_manager)
+	npc_manager.create_npcs(self)
 
 	var save_data := SAVE.load_data()
 	_load_game_data(save_data)
@@ -113,7 +114,7 @@ func _process(delta: float) -> void:
 		if message_timer <= 0.0:
 			if hud != null:
 				hud.hide_message()
-			_reset_dialogue_npc_facing()
+			npc_manager.reset_facing()
 	for i in range(herb_cooldowns.size()):
 		if herb_cooldowns[i] > 0.0:
 			herb_cooldowns[i] = maxf(0.0, herb_cooldowns[i] - delta)
@@ -123,8 +124,7 @@ func _process(delta: float) -> void:
 
 func _update_depth() -> void:
 	player.z_index = int(player.position.y) + FEET
-	for npc in npcs:
-		npc.z_index = int(npc.position.y) + FEET
+	npc_manager.update_depth(FEET)
 	for enemy in enemies:
 		if is_instance_valid(enemy):
 			enemy.z_index = int(enemy.position.y) + 12
@@ -152,9 +152,7 @@ func _apply_zone_state() -> void:
 			enemy.remove_from_group("enemies")
 			enemy.queue_free()
 	enemies.clear()
-	for npc in npcs:
-		npc.visible = not in_forest
-		npc.process_mode = Node.PROCESS_MODE_DISABLED if in_forest else Node.PROCESS_MODE_INHERIT
+	npc_manager.set_active(not in_forest)
 	_build_zone()
 	if in_forest:
 		_create_enemies()
@@ -220,26 +218,6 @@ func _add_circle_obstacle(center: Vector2, radius: float) -> void:
 	add_child(body)
 	zone_nodes.append(body)
 
-func _create_npcs() -> void:
-	var npc_data := [
-		{"id": "mira", "name": "Mira", "role": "Posadera", "position": Vector2(505, 350), "dialogue": "¡Bienvenido a Villa Roble! Si necesitas descansar, la posada siempre tiene una cama disponible.", "color": Color("#9b5871")},
-		{"id": "alden", "name": "Alden", "role": "Alcalde", "position": Vector2(965, 440), "dialogue": "Los animales están huyendo del Bosque Susurrante. Me preocupa que algo los esté asustando.", "color": Color("#8d7447")},
-		{"id": "borin", "name": "Borin", "role": "Herrero", "position": Vector2(380, 820), "dialogue": "Tráeme minerales de las cuevas y podré preparar equipo para tu aventura.", "color": Color("#66717c")},
-		{"id": "elara", "name": "Elara", "role": "Herbolaria", "position": Vector2(1255, 350), "dialogue": "Las hierbas silvestres crecen cerca del río. Ten cuidado al recolectarlas.", "color": Color("#557d55")},
-		{"id": "tomas", "name": "Tomás", "role": "Anciano", "position": Vector2(230, 362), "dialogue": "He vivido aquí toda mi vida. El bosque no siempre fue tan silencioso.", "color": Color("#8a806a")},
-		{"id": "lia", "name": "Lía", "role": "Habitante", "position": Vector2(730, 480), "dialogue": "¿Has visto a mi pequeña mascota? Desapareció cerca del bosque…", "color": Color("#bd8b58")}
-	]
-	for data in npc_data:
-		var npc = NPC_SCENE.instantiate()
-		npc.set("npc_id", data["id"])
-		npc.set("display_name", data["name"])
-		npc.set("role", data["role"])
-		npc.set("dialogue", data["dialogue"])
-		npc.set("outfit_color", data["color"])
-		npc.position = data["position"]
-		add_child(npc)
-		npcs.append(npc)
-
 func _create_enemies() -> void:
 	var spawn_data := [
 		{"name": "Slime verde", "position": Vector2(580, 260), "color": Color("#79c943"), "health": 30, "damage": 5, "exp": 8, "gold": 2},
@@ -277,17 +255,11 @@ func _draw() -> void:
 
 func _interact() -> void:
 	var p: Vector2 = player.position
-	var nearest_npc: Node2D = null
-	var nearest_distance := 80.0
 	if in_forest:
 		if not _try_investigation_clue(p):
 			_show_message("No hay nada con lo que interactuar cerca.")
 		return
-	for npc in npcs:
-		var distance := p.distance_to(npc.position)
-		if distance < nearest_distance:
-			nearest_distance = distance
-			nearest_npc = npc
+	var nearest_npc: Node2D = npc_manager.find_nearest(p, 80.0)
 	if nearest_npc != null:
 		if nearest_npc.has_method("face_player"):
 			nearest_npc.face_player(player.global_position)
@@ -344,9 +316,8 @@ func get_interact_context() -> Dictionary:
 				if not clue_found[i] and p.distance_to(clue_positions[i]) <= 65.0:
 					return {"enabled": true, "label": "Examinar"}
 		return {"enabled": false, "label": "Interactuar"}
-	for npc in npcs:
-		if p.distance_to(npc.position) < 80.0:
-			return {"enabled": true, "label": "Hablar"}
+	if npc_manager.find_nearest(p, 80.0) != null:
+		return {"enabled": true, "label": "Hablar"}
 	if _nearest_herb_spot(p) != -1:
 		return {"enabled": true, "label": "Recoger"}
 	if p.distance_to(Vector2(1255, 325)) < 100.0 or p.distance_to(Vector2(1248, 830)) < 100.0:
@@ -355,23 +326,12 @@ func get_interact_context() -> Dictionary:
 
 func _show_npc_message(npc_id: String, npc_name: String, message: String) -> void:
 	# A generic message closes the previous speaker before opening this dialogue.
-	_reset_dialogue_npc_facing()
+	npc_manager.reset_facing()
 	var portrait_path := "res://assets/characters/npcs/%s/portrait_256.png" % npc_id.to_lower()
 	var portrait := load(portrait_path) as Texture2D
 	_show_message("%s: «%s»" % [npc_name, message], portrait)
 	# _show_message resets any previous speaker, so assign the current one afterwards.
-	for npc in npcs:
-		if str(npc.get("npc_id")) == npc_id.to_lower():
-			current_dialogue_npc = npc
-			if npc.has_method("face_player"):
-				npc.face_player(player.global_position)
-			break
-
-func _reset_dialogue_npc_facing() -> void:
-	if current_dialogue_npc != null and is_instance_valid(current_dialogue_npc):
-		if current_dialogue_npc.has_method("return_to_default"):
-			current_dialogue_npc.return_to_default()
-	current_dialogue_npc = null
+	npc_manager.focus_speaker(npc_id, player.global_position)
 
 func _try_investigation_clue(p: Vector2) -> bool:
 	if not in_forest or quest_manager.state != QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
@@ -407,7 +367,7 @@ func _on_player_defeated() -> void:
 func _show_message(message: String, portrait: Texture2D = null) -> void:
 	if hud == null:
 		return
-	_reset_dialogue_npc_facing()
+	npc_manager.reset_facing()
 	hud.show_message(message, portrait)
 	message_timer = 5.0
 
