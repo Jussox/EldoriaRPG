@@ -5,16 +5,26 @@ signal changed
 
 const RARITIES := ["Común", "Poco común", "Raro", "Épico", "Legendario", "Mítico"]
 const EQUIP := ["arma", "secundaria", "casco", "armadura", "guantes", "botas", "accesorio1", "accesorio2"]
+const SLOT_LABELS := {
+	"arma": "Arma",
+	"secundaria": "Secundaria",
+	"casco": "Casco",
+	"armadura": "Armadura",
+	"guantes": "Guantes",
+	"botas": "Botas",
+	"accesorio1": "Accesorio 1",
+	"accesorio2": "Accesorio 2",
+}
 const STACK := 99
 const ITEMS := {
-	"espada": {"n": "Espada de práctica", "cat": "Armas", "slot": "arma", "atk": 4},
-	"escudo": {"n": "Escudo de madera", "cat": "Armaduras", "slot": "secundaria", "def": 2},
-	"tunica": {"n": "Túnica de aprendiz", "cat": "Armaduras", "slot": "armadura", "def": 1, "hp": 10},
-	"anillo": {"n": "Anillo simple", "cat": "Armaduras", "slot": "accesorio", "hp": 5, "r": 1},
-	"pocion": {"n": "Poción menor", "cat": "Consumibles", "heal": 30},
-	"pluma": {"n": "Pluma de resurrección", "cat": "Consumibles"},
-	"gel": {"n": "Gel", "cat": "Materiales"},
-	"hierba": {"n": "Hierba silvestre", "cat": "Materiales"},
+	"espada": {"n": "Espada de práctica", "cat": "Armas", "slot": "arma", "atk": 4, "price": 8, "classes": ["Aprendiz", "Guerrero", "Asesino"]},
+	"escudo": {"n": "Escudo de madera", "cat": "Armaduras", "slot": "secundaria", "def": 2, "price": 6, "classes": ["Aprendiz", "Guerrero", "Sacerdote"]},
+	"tunica": {"n": "Túnica de aprendiz", "cat": "Armaduras", "slot": "armadura", "def": 1, "hp": 10, "price": 6},
+	"anillo": {"n": "Anillo simple", "cat": "Armaduras", "slot": "accesorio", "hp": 5, "r": 1, "price": 10},
+	"pocion": {"n": "Poción menor", "cat": "Consumibles", "heal": 30, "price": 5},
+	"pluma": {"n": "Pluma de resurrección", "cat": "Consumibles", "price": 15},
+	"gel": {"n": "Gel", "cat": "Materiales", "price": 2},
+	"hierba": {"n": "Hierba silvestre", "cat": "Materiales", "price": 2},
 }
 
 var capacity := 30  # ampliable
@@ -95,8 +105,55 @@ func slot_for(id: String) -> String:
 		slot = "accesorio1" if not equipped.has("accesorio1") else "accesorio2"
 	return slot
 
-func equip(index: int) -> void:
+func can_equip(id: String, job: String) -> bool:
+	if not ITEMS.has(id) or not ITEMS[id].has("slot"):
+		return false
+	var allowed: Array = ITEMS[id].get("classes", [])
+	if allowed.is_empty():
+		return true
+	return allowed.has(job)
+
+func classes_text(id: String) -> String:
+	if not ITEMS.has(id):
+		return ""
+	var allowed: Array = ITEMS[id].get("classes", [])
+	if allowed.is_empty():
+		return "Todas"
+	return ", ".join(allowed)
+
+func can_sell(id: String) -> bool:
+	if not ITEMS.has(id):
+		return false
+	var d: Dictionary = ITEMS[id]
+	if str(d.get("cat", "")) == "Misión" or bool(d.get("no_sell", false)):
+		return false
+	return sell_price(id) > 0
+
+func sell_price(id: String) -> int:
+	if not ITEMS.has(id):
+		return 0
+	return int(ITEMS[id].get("price", 0))
+
+func sell(index: int, amount: int = 1) -> int:
+	if index < 0 or index >= bag.size() or amount <= 0:
+		return 0
 	var id: String = bag[index].id
+	if not can_sell(id):
+		return 0
+	var count_to_sell := mini(amount, int(bag[index].q))
+	var earned := sell_price(id) * count_to_sell
+	for _i in count_to_sell:
+		take(index)
+	claim_pending()
+	changed.emit()
+	return earned
+
+func equip(index: int, job: String = "") -> bool:
+	if index < 0 or index >= bag.size():
+		return false
+	var id: String = bag[index].id
+	if not job.is_empty() and not can_equip(id, job):
+		return false
 	var slot := slot_for(id)
 	take(index)
 	if equipped.has(slot):
@@ -104,6 +161,7 @@ func equip(index: int) -> void:
 	equipped[slot] = id
 	claim_pending()
 	changed.emit()
+	return true
 
 func unequip(slot: String) -> bool:
 	if bag.size() >= capacity:

@@ -249,6 +249,8 @@ func _setup_inventory(data: Dictionary = {}) -> void:
 	inventory_ui = INVENTORY_UI.new()
 	inventory_ui.inv = inventory
 	inventory_ui.player = player
+	inventory_ui.game = self
+	inventory_ui.progression = progression
 	add_child(inventory_ui)
 	inventory.changed.connect(_apply_equipment)
 	progression.changed.connect(_apply_equipment)
