@@ -34,12 +34,15 @@ func _ready() -> void:
 	overlay.add_child(blocker)
 
 	panel = PanelContainer.new()
-	panel.position = Vector2(140, 34)
-	panel.size = Vector2(680, 472)
+	panel.position = Vector2(140, 20)
+	panel.size = Vector2(680, 500)
+	panel.custom_minimum_size = Vector2(680, 500)
 	_apply_window_style(panel)
 	overlay.add_child(panel)
 
 	var main_vbox := VBoxContainer.new()
+	main_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	main_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	main_vbox.add_theme_constant_override("separation", 8)
 	panel.add_child(main_vbox)
 
@@ -62,7 +65,9 @@ func _ready() -> void:
 	tabs.add_child(tab_skill_btn)
 
 	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.clip_contents = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	main_vbox.add_child(scroll)
 
@@ -162,14 +167,6 @@ func _build_attributes_tab() -> void:
 		_label(content_box, "Clase: Aprendiz · Habla con el Maestro de clases en la plaza de Villa Roble (Nv %d)." % Data.CLASS_LEVEL, 12)
 	else:
 		_label(content_box, str(progression.class_data()["info"]), 12)
-
-	if OS.is_debug_build():
-		_label(content_box, "[DEBUG] Cambiar clase para probar (solo en depuración):", 11)
-		var dbg_grid := _grid(content_box, 3)
-		for c in Data.CLASSES:
-			var db := _button(c, func(): progression.debug_set_class(c), Vector2(160, 38))
-			_highlight(db, progression.job == c)
-			dbg_grid.add_child(db)
 
 func _build_skills_tab() -> void:
 	var has_class: bool = progression.job != "Aprendiz"

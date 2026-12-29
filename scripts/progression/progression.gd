@@ -90,16 +90,6 @@ func choose_class(value: String) -> void:
 	_grant_starter_weapon(value)
 	changed.emit()
 
-func debug_set_class(value: String) -> void:
-	if not OS.is_debug_build() or not Data.CLASSES.has(value):
-		return
-	job = value
-	unlocked = []
-	cooldowns = [0.0, 0.0, 0.0]
-	mp = max_mp()
-	_grant_starter_weapon(value)
-	changed.emit()
-
 func _grant_starter_weapon(class_name_str: String) -> void:
 	if game == null or game.inventory == null:
 		return
