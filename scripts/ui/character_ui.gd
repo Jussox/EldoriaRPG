@@ -18,7 +18,6 @@ var tab_attr_btn: Button
 var tab_skill_btn: Button
 var content_box: VBoxContainer
 var _tab := "Atributos"
-var _pending_class := ""
 
 func _ready() -> void:
 	layer = 10
@@ -82,7 +81,6 @@ func toggle_window() -> void:
 	if show_it:
 		get_tree().call_group("joysticks", "release")
 	overlay.visible = show_it
-	_pending_class = ""
 	refresh()
 
 func _apply_window_style(p: PanelContainer) -> void:
@@ -161,7 +159,7 @@ func _build_attributes_tab() -> void:
 	], 12)
 
 	if progression.job == "Aprendiz":
-		_class_section()
+		_label(content_box, "Clase: Aprendiz · Habla con el Maestro de clases en la plaza de Villa Roble (Nv %d)." % Data.CLASS_LEVEL, 12)
 	else:
 		_label(content_box, str(progression.class_data()["info"]), 12)
 
@@ -172,25 +170,6 @@ func _build_attributes_tab() -> void:
 			var db := _button(c, func(): progression.debug_set_class(c), Vector2(160, 38))
 			_highlight(db, progression.job == c)
 			dbg_grid.add_child(db)
-
-func _class_section() -> void:
-	if progression.level() < Data.CLASS_LEVEL:
-		_label(content_box, "Podrás elegir clase en el nivel %d. (Usa F9 en depuración para subir rápido)" % Data.CLASS_LEVEL, 12)
-		return
-	_label(content_box, "Elige tu clase (toca dos veces para confirmar, provisional):", 12)
-	var grid := _grid(content_box, 3)
-	for c in Data.CLASSES:
-		var text: String = "¿Confirmar?" if c == _pending_class else c
-		grid.add_child(_button(text, _pick.bind(c), Vector2(160, 42)))
-	if _pending_class != "":
-		_label(content_box, "%s: %s" % [_pending_class, Data.CLASSES[_pending_class]["info"]], 12)
-
-func _pick(value: String) -> void:
-	if _pending_class == value:
-		progression.choose_class(value)
-	else:
-		_pending_class = value
-		refresh()
 
 func _build_skills_tab() -> void:
 	var has_class: bool = progression.job != "Aprendiz"

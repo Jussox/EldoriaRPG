@@ -9,6 +9,7 @@ const SAVE = preload("res://scripts/save_manager.gd")
 const PROGRESSION = preload("res://scripts/progression/progression.gd")
 const HUD = preload("res://scripts/ui/hud.gd")
 const CHARACTER_UI = preload("res://scripts/ui/character_ui.gd")
+const CLASS_MASTER_UI = preload("res://scripts/ui/class_master_ui.gd")
 const DAY_NIGHT_SCRIPT = preload("res://scripts/world/day_night.gd")
 const NPC_MANAGER_SCRIPT = preload("res://scripts/npcs/npc_manager.gd")
 const ENEMY_SPAWNER_SCRIPT = preload("res://scripts/enemies/enemy_spawner.gd")
@@ -119,6 +120,7 @@ func _start_game(save_data: Dictionary, new_character: Dictionary) -> void:
 	_load_game_data(save_data)
 	_setup_inventory(save_data)
 	interaction_manager.inventory = inventory
+	interaction_manager.progression = progression
 	enemy_spawner.inventory = inventory
 	combat_manager.progression = progression
 	_setup_hud()
@@ -332,6 +334,12 @@ func _setup_hud() -> void:
 	var character := CHARACTER_UI.new()
 	character.progression = progression
 	add_child(character)
+	var class_master := CLASS_MASTER_UI.new()
+	class_master.progression = progression
+	class_master.inventory = inventory
+	class_master.game = self
+	add_child(class_master)
+	interaction_manager.class_master_requested.connect(class_master.open_window)
 	hud = HUD.new()
 	hud.game = self
 	hud.progression = progression

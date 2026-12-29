@@ -7,8 +7,10 @@ signal save_requested
 signal clues_changed
 signal quest_rewarded(exp_reward: int, gold_reward: int)
 signal sleep_requested
+signal class_master_requested
 
 const QUEST_MANAGER_SCRIPT = preload("res://scripts/quest_manager.gd")
+const CLASSES_DATA = preload("res://scripts/data/classes.gd")
 const HERB_SPOTS: Array[Vector2] = [Vector2(240, 540), Vector2(1405, 190), Vector2(508, 530)]
 const HERB_RESPAWN_SECONDS := 60.0
 const INN_BED_POS := Vector2(395, 365)
@@ -19,6 +21,7 @@ var clue_found: Array[bool] = [false, false, false]
 var herb_cooldowns: Array[float] = [0.0, 0.0, 0.0]
 var message_timer: float = 0.0
 var inventory: Node
+var progression: Node
 
 var _player: CharacterBody2D
 var _npc_manager: Node
@@ -61,10 +64,13 @@ func interact() -> void:
 	if nearest_npc != null:
 		if nearest_npc.has_method("face_player"):
 			nearest_npc.face_player(_player.global_position)
-		if str(nearest_npc.get("npc_id")) == "alden":
+		var nid := str(nearest_npc.get("npc_id"))
+		if nid == "alden":
 			_interact_with_alden()
+		elif nid == "maestro_clases":
+			_interact_with_class_master()
 		else:
-			show_npc_message(str(nearest_npc.get("npc_id")), str(nearest_npc.get("display_name")), str(nearest_npc.get("dialogue")))
+			show_npc_message(nid, str(nearest_npc.get("display_name")), str(nearest_npc.get("dialogue")))
 	elif _try_investigation_clue(p):
 		pass
 	elif _nearest_herb_spot(p) != -1:
@@ -122,6 +128,17 @@ func _nearest_herb_spot(p: Vector2) -> int:
 		if p.distance_to(HERB_SPOTS[i]) < 75.0:
 			return i
 	return -1
+
+func _interact_with_class_master() -> void:
+	if progression == null:
+		return
+	if progression.job != "Aprendiz":
+		show_message("Maestro de clases: «Ya elegiste el camino de %s. Tu elección es permanente.»" % progression.job)
+		return
+	if progression.level() < CLASSES_DATA.CLASS_LEVEL:
+		show_message("Maestro de clases: «Vuelve cuando alcances el nivel %d para elegir tu clase.»" % CLASSES_DATA.CLASS_LEVEL)
+		return
+	class_master_requested.emit()
 
 func _interact_with_alden() -> void:
 	if _quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.NOT_STARTED:

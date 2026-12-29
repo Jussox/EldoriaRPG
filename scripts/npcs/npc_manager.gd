@@ -2,6 +2,7 @@ extends Node
 # Carga y gestiona los NPC desde scripts/npcs/npc_data.json.
 
 const NPC_SCENE: PackedScene = preload("res://scenes/NPC.tscn")
+const CLASS_MASTER_SCRIPT = preload("res://scripts/npcs/class_master_marker.gd")
 const DATA_PATH := "res://scripts/npcs/npc_data.json"
 
 var npcs: Array[Node2D] = []
@@ -30,6 +31,12 @@ func create_npcs(parent: Node) -> void:
 		npc.position = _parse_position(data.get("position", {}))
 		parent.add_child(npc)
 		npcs.append(npc)
+
+	# NPC provisional en la plaza de Villa Roble (sin imágenes)
+	var master := CLASS_MASTER_SCRIPT.new()
+	master.position = Vector2(855, 505)
+	parent.add_child(master)
+	npcs.append(master)
 
 func _parse_position(raw_pos) -> Vector2:
 	if raw_pos is Dictionary:
