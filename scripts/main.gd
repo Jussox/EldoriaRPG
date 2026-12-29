@@ -19,12 +19,15 @@ const HUD = preload("res://scripts/ui/hud.gd")
 const CHARACTER_UI = preload("res://scripts/ui/character_ui.gd")
 const FEET := 18
 const WORLD_SIZE := Vector2(1672.0, 941.0)
+const SAVE_VERSION := 1
 
 var player: CharacterBody2D
 var message_label: Label
 var dialogue_portrait: TextureRect
 var current_dialogue_npc: Node2D
 var time_label: Label
+var day_label: Label
+var day_number: int = 1
 var game_minutes: float = 8.0 * 60.0
 var message_timer: float = 0.0
 var collected_herbs: int = 0
@@ -58,7 +61,6 @@ func _ready() -> void:
 	player = PLAYER_SCENE.instantiate()
 	add_child(player)
 	player.position = Vector2(850, 575)
-	_build_zone()
 	quest_manager = QUEST_MANAGER_SCRIPT.new()
 	add_child(quest_manager)
 	quest_manager.quest_updated.connect(_refresh_quest_tracker)
@@ -71,15 +73,55 @@ func _ready() -> void:
 	player.defeated.connect(_on_player_defeated)
 	_create_npcs()
 	_make_ui()
-	_setup_inventory()
+
+	var save_data := SAVE.load_data()
+	_load_game_data(save_data)
+	_setup_inventory(save_data)
 	_setup_combat_ui()
 	_setup_hud()
-	_show_message("¡Bienvenido a Villa Roble! Muévete con el joystick, interactúa con E y combate con ⚔.")
+	if save_data.is_empty():
+		_show_message("¡Bienvenido a Villa Roble! Muévete con el joystick, interactúa con E y combate con ⚔.")
+
+func _load_game_data(data: Dictionary) -> void:
+	if data.is_empty():
+		_apply_zone_state()
+		_refresh_quest_tracker()
+		_update_day_label()
+		return
+
+	in_forest = bool(data.get("in_forest", false))
+	var pos = data.get("position", data.get("player_position", null))
+	if pos is Dictionary:
+		player.position = Vector2(float(pos.get("x", 850.0)), float(pos.get("y", 575.0)))
+	elif pos is Array and pos.size() >= 2:
+		player.position = Vector2(float(pos[0]), float(pos[1]))
+
+	game_minutes = float(data.get("game_minutes", 8.0 * 60.0))
+	day_number = int(data.get("day_number", 1))
+	collected_herbs = int(data.get("collected_herbs", 0))
+
+	var loaded_clues = data.get("clue_found", [])
+	if loaded_clues is Array and loaded_clues.size() == clue_found.size():
+		for i in range(clue_found.size()):
+			clue_found[i] = bool(loaded_clues[i])
+
+	var quest_data: Dictionary = data.get("quest", {})
+	var q_state = quest_data.get("state", data.get("quest_state", QUEST_MANAGER_SCRIPT.QuestState.NOT_STARTED))
+	quest_manager.state = int(q_state) as QUEST_MANAGER_SCRIPT.QuestState
+	var q_clues = quest_data.get("clues_found", data.get("clues_found", 0))
+	quest_manager.clues_found = int(q_clues)
+
+	_apply_zone_state()
+	_refresh_quest_tracker()
+	_update_day_label()
 
 func _process(delta: float) -> void:
 	game_minutes += delta * (2.0 / 3.0)
 	if game_minutes >= 1440.0:
-		game_minutes -= 1440.0
+		var days_elapsed := int(game_minutes / 1440.0)
+		game_minutes = fmod(game_minutes, 1440.0)
+		day_number += days_elapsed
+		_update_day_label()
 	var hour := int(game_minutes / 60.0)
 	var minute := int(game_minutes) % 60
 	time_label.text = "%02d:%02d" % [hour, minute]
@@ -91,6 +133,10 @@ func _process(delta: float) -> void:
 
 	_update_depth()
 	_check_exits()
+
+func _update_day_label() -> void:
+	if day_label != null:
+		day_label.text = "VILLA ROBLE  ·  DÍA %d" % day_number
 
 func _update_depth() -> void:
 	player.z_index = int(player.position.y) + FEET
@@ -110,6 +156,11 @@ func _check_exits() -> void:
 func _change_zone(to_forest: bool, spawn: Vector2) -> void:
 	in_forest = to_forest
 	player.position = spawn
+	_apply_zone_state()
+	_show_message("Entras al Bosque Susurrante. ¡Cuidado con las criaturas!" if in_forest else "Vuelves a Villa Roble.")
+	_save_game()
+
+func _apply_zone_state() -> void:
 	var camera := player.get_node_or_null("Camera2D") as Camera2D
 	if camera:
 		camera.reset_smoothing()
@@ -124,8 +175,8 @@ func _change_zone(to_forest: bool, spawn: Vector2) -> void:
 	_build_zone()
 	if in_forest:
 		_create_enemies()
-	zone_label.text = "MINIMAPA\n● Tú\n" + ("Bosque Susurrante" if in_forest else "Villa Roble")
-	_show_message("Entras al Bosque Susurrante. ¡Cuidado con las criaturas!" if in_forest else "Vuelves a Villa Roble.")
+	if zone_label != null:
+		zone_label.text = "MINIMAPA\n● Tú\n" + ("Bosque Susurrante" if in_forest else "Villa Roble")
 	queue_redraw()
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -242,10 +293,10 @@ func _make_ui() -> void:
 	layer.add_child(panel)
 	var vbox := VBoxContainer.new()
 	panel.add_child(vbox)
-	var title := Label.new()
-	title.text = "VILLA ROBLE  ·  DÍA 1"
-	title.add_theme_font_size_override("font_size", 14)
-	vbox.add_child(title)
+	day_label = Label.new()
+	day_label.text = "VILLA ROBLE  ·  DÍA %d" % day_number
+	day_label.add_theme_font_size_override("font_size", 14)
+	vbox.add_child(day_label)
 	time_label = Label.new()
 	time_label.text = "08:00"
 	vbox.add_child(time_label)
@@ -319,6 +370,7 @@ func _interact() -> void:
 	elif p.distance_to(Vector2(240, 540)) < 75.0 or p.distance_to(Vector2(1405, 190)) < 75.0 or p.distance_to(Vector2(508, 530)) < 75.0:
 		collected_herbs += 1
 		_show_message("Hierba silvestre ×1 añadida. Total: %d" % collected_herbs)
+		_save_game()
 	elif p.distance_to(Vector2(505, 325)) < 100.0:
 		_show_message("Mira, la posadera: «¡Bienvenido a Villa Roble, viajero!»")
 	elif p.distance_to(Vector2(1255, 325)) < 100.0:
@@ -334,6 +386,7 @@ func _interact_with_alden() -> void:
 	if quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.NOT_STARTED:
 		quest_manager.start_forest_investigation()
 		_show_npc_message("alden", "Alden", "Algo está asustando a los animales. Busca tres rastros extraños en el bosque, cruzando el puente del este y vuelve a contarme qué encontraste.")
+		_save_game()
 	elif quest_manager.can_complete():
 		if quest_manager.complete_forest_investigation():
 			experience += quest_manager.experience_reward
@@ -378,6 +431,7 @@ func _try_investigation_clue(p: Vector2) -> bool:
 			quest_manager.register_clue()
 			_show_message("Encontraste un rastro extraño (%d/3). Parece que algo grande pasó por aquí." % quest_manager.clues_found)
 			queue_redraw()
+			_save_game()
 			return true
 	return false
 
@@ -417,13 +471,12 @@ func _layout_message(with_portrait: bool) -> void:
 	message_label.position.x = 104.0 if with_portrait else 20.0
 	message_label.size = Vector2(436.0 if with_portrait else 520.0, 80.0)
 
-func _setup_inventory() -> void:
+func _setup_inventory(data: Dictionary = {}) -> void:
 	inventory = INVENTORY.new()
 	add_child(inventory)
 	base_health = player.max_health
 	base_attack = combat_manager.attack_damage
 	base_attack_cooldown = combat_manager.attack_cooldown
-	var data := SAVE.load_data()
 	if data.is_empty():
 		for id in ["espada", "escudo", "tunica", "anillo"]:
 			inventory.add(id)
@@ -469,10 +522,32 @@ func _on_leveled_up(new_level: int) -> void:
 	_show_message("¡Subiste al nivel %d! Abre Personaje para repartir tus puntos." % new_level)
 
 func _save_game() -> void:
-	SAVE.save({"inventory": inventory.to_data(), "experience": experience, "gold": gold, "test_feathers": test_feathers, "progression": progression.to_data()})
+	var save_dict := {
+		"save_version": SAVE_VERSION,
+		"inventory": inventory.to_data() if inventory != null else {},
+		"experience": experience,
+		"gold": gold,
+		"test_feathers": test_feathers,
+		"progression": progression.to_data() if progression != null else {},
+		"quest": {
+			"state": quest_manager.state if quest_manager != null else 0,
+			"clues_found": quest_manager.clues_found if quest_manager != null else 0,
+		},
+		"clues_found": quest_manager.clues_found if quest_manager != null else 0,
+		"clue_found": clue_found,
+		"in_forest": in_forest,
+		"position": {
+			"x": player.position.x if player != null else 850.0,
+			"y": player.position.y if player != null else 575.0,
+		},
+		"game_minutes": game_minutes,
+		"day_number": day_number,
+		"collected_herbs": collected_herbs,
+	}
+	SAVE.save(save_dict)
 
 func _notification(what: int) -> void:
-	if inventory != null and what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED]:
+	if inventory != null and what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_GO_BACK_REQUEST]:
 		_save_game()
 
 func _setup_combat_ui() -> void:
