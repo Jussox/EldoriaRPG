@@ -13,24 +13,20 @@ const DAY_NIGHT_SCRIPT = preload("res://scripts/world/day_night.gd")
 const NPC_MANAGER_SCRIPT = preload("res://scripts/npcs/npc_manager.gd")
 const ENEMY_SPAWNER_SCRIPT = preload("res://scripts/enemies/enemy_spawner.gd")
 const ZONE_MANAGER_SCRIPT = preload("res://scripts/world/zone_manager.gd")
+const INTERACTION_MANAGER_SCRIPT = preload("res://scripts/interaction_manager.gd")
 const SAVE_VERSION := 1
-const HERB_SPOTS: Array[Vector2] = [Vector2(240, 540), Vector2(1405, 190), Vector2(508, 530)]
-const HERB_RESPAWN_SECONDS := 60.0
 
 var player: CharacterBody2D
 var day_night: Node
 var npc_manager: Node
 var enemy_spawner: Node
 var zone_manager: Node2D
+var interaction_manager: Node
 var enemies: Array[Node2D]:
 	get:
 		return enemy_spawner.enemies
-var message_timer: float = 0.0
-var herb_cooldowns: Array[float] = [0.0, 0.0, 0.0]
 var quest_manager: Node
 var combat_manager: Node
-var clue_positions: Array[Vector2] = [Vector2(520, 270), Vector2(1080, 710), Vector2(1430, 260)]
-var clue_found: Array[bool] = [false, false, false]
 var experience: int = 0
 var gold: int = 0
 var inventory: Node
@@ -64,16 +60,27 @@ func _ready() -> void:
 	enemy_spawner = ENEMY_SPAWNER_SCRIPT.new()
 	add_child(enemy_spawner)
 	enemy_spawner.setup(self, player, combat_manager)
+	interaction_manager = INTERACTION_MANAGER_SCRIPT.new()
+	add_child(interaction_manager)
 	zone_manager = ZONE_MANAGER_SCRIPT.new()
 	add_child(zone_manager)
-	zone_manager.setup(self, player, npc_manager, enemy_spawner, quest_manager, clue_positions, clue_found)
+	zone_manager.setup(self, player, npc_manager, enemy_spawner, quest_manager, interaction_manager.clue_positions, interaction_manager.clue_found)
 	zone_manager.message_requested.connect(_show_message)
 	zone_manager.save_requested.connect(_save_game)
+	interaction_manager.setup(player, npc_manager, zone_manager, quest_manager)
+	interaction_manager.clues_changed.connect(zone_manager.queue_redraw)
+	interaction_manager.save_requested.connect(_save_game)
+	interaction_manager.quest_rewarded.connect(func(exp_reward: int, gold_reward: int):
+		experience += exp_reward
+		gold += gold_reward)
 
 	var save_data := SAVE.load_data()
 	_load_game_data(save_data)
 	_setup_inventory(save_data)
+	interaction_manager.inventory = inventory
 	_setup_hud()
+	interaction_manager.message_requested.connect(hud.show_message)
+	interaction_manager.message_hidden.connect(hud.hide_message)
 	zone_manager.zone_changed.connect(hud.set_zone_name)
 	day_night.time_changed.connect(hud.set_time)
 	zone_manager.apply_zone_state()
@@ -96,11 +103,7 @@ func _load_game_data(data: Dictionary) -> void:
 		player.position = Vector2(float(pos[0]), float(pos[1]))
 
 	day_night.from_data(data)
-
-	var loaded_clues = data.get("clue_found", [])
-	if loaded_clues is Array and loaded_clues.size() == clue_found.size():
-		for i in range(clue_found.size()):
-			clue_found[i] = bool(loaded_clues[i])
+	interaction_manager.load_clues(data)
 
 	var quest_data: Dictionary = data.get("quest", {})
 	var q_state = quest_data.get("state", data.get("quest_state", QUEST_MANAGER_SCRIPT.QuestState.NOT_STARTED))
@@ -110,17 +113,6 @@ func _load_game_data(data: Dictionary) -> void:
 
 	zone_manager.apply_zone_state()
 	_refresh_quest_tracker()
-
-func _process(delta: float) -> void:
-	if message_timer > 0.0:
-		message_timer -= delta
-		if message_timer <= 0.0:
-			if hud != null:
-				hud.hide_message()
-			npc_manager.reset_facing()
-	for i in range(herb_cooldowns.size()):
-		if herb_cooldowns[i] > 0.0:
-			herb_cooldowns[i] = maxf(0.0, herb_cooldowns[i] - delta)
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if _has_open_window():
@@ -137,97 +129,10 @@ func _has_open_window() -> bool:
 	return false
 
 func _interact() -> void:
-	var p: Vector2 = player.position
-	if zone_manager.in_forest:
-		if not _try_investigation_clue(p):
-			_show_message("No hay nada con lo que interactuar cerca.")
-		return
-	var nearest_npc: Node2D = npc_manager.find_nearest(p, 80.0)
-	if nearest_npc != null:
-		if nearest_npc.has_method("face_player"):
-			nearest_npc.face_player(player.global_position)
-		if str(nearest_npc.get("npc_id")) == "alden":
-			_interact_with_alden()
-		else:
-			_show_npc_message(str(nearest_npc.get("npc_id")), str(nearest_npc.get("display_name")), str(nearest_npc.get("dialogue")))
-	elif _try_investigation_clue(p):
-		pass
-	elif _nearest_herb_spot(p) != -1:
-		var herb_index := _nearest_herb_spot(p)
-		if herb_cooldowns[herb_index] > 0.0:
-			_show_message("Esta hierba aún está creciendo. Vuelve en %d s." % ceili(herb_cooldowns[herb_index]))
-		else:
-			herb_cooldowns[herb_index] = HERB_RESPAWN_SECONDS
-			inventory.add("hierba", 1)
-			_show_message("Hierba silvestre ×1 añadida. Total: %d" % inventory.count("hierba"))
-	elif p.distance_to(Vector2(1255, 325)) < 100.0:
-		_show_message("Tienda general: aquí podrás comprar pociones y provisiones.")
-	elif p.distance_to(Vector2(1248, 830)) < 100.0:
-		_show_message("Alcaldía: el bosque está inquieto. Pronto necesitaremos ayuda.")
-	else:
-		_show_message("No hay nada con lo que interactuar cerca.")
-
-func _nearest_herb_spot(p: Vector2) -> int:
-	for i in range(HERB_SPOTS.size()):
-		if p.distance_to(HERB_SPOTS[i]) < 75.0:
-			return i
-	return -1
-
-func _interact_with_alden() -> void:
-	if quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.NOT_STARTED:
-		quest_manager.start_forest_investigation()
-		_show_npc_message("alden", "Alden", "Algo está asustando a los animales. Busca tres rastros extraños en el bosque, cruzando el puente del este y vuelve a contarme qué encontraste.")
-		_save_game()
-	elif quest_manager.can_complete():
-		if quest_manager.complete_forest_investigation():
-			experience += quest_manager.experience_reward
-			gold += quest_manager.gold_reward
-			_show_npc_message("alden", "Alden", "Esto confirma mis sospechas. Gracias por ayudar al pueblo. Misión completada: +50 EXP, +25 oro.")
-			_save_game()
-	elif quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
-		_show_npc_message("alden", "Alden", "Busca tres rastros extraños en el bosque, cruzando el puente del este. Después vuelve conmigo.")
-	else:
-		_show_npc_message("alden", "Alden", "El pueblo te agradece tu ayuda. Mantente alerta, viajero.")
+	interaction_manager.interact()
 
 func get_interact_context() -> Dictionary:
-	if player == null:
-		return {"enabled": false, "label": "Interactuar"}
-	var p: Vector2 = player.position
-	if zone_manager.in_forest:
-		if quest_manager != null and quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
-			for i in range(clue_positions.size()):
-				if not clue_found[i] and p.distance_to(clue_positions[i]) <= 65.0:
-					return {"enabled": true, "label": "Examinar"}
-		return {"enabled": false, "label": "Interactuar"}
-	if npc_manager.find_nearest(p, 80.0) != null:
-		return {"enabled": true, "label": "Hablar"}
-	if _nearest_herb_spot(p) != -1:
-		return {"enabled": true, "label": "Recoger"}
-	if p.distance_to(Vector2(1255, 325)) < 100.0 or p.distance_to(Vector2(1248, 830)) < 100.0:
-		return {"enabled": true, "label": "Examinar"}
-	return {"enabled": false, "label": "Interactuar"}
-
-func _show_npc_message(npc_id: String, npc_name: String, message: String) -> void:
-	# A generic message closes the previous speaker before opening this dialogue.
-	npc_manager.reset_facing()
-	var portrait_path := "res://assets/characters/npcs/%s/portrait_256.png" % npc_id.to_lower()
-	var portrait := load(portrait_path) as Texture2D
-	_show_message("%s: «%s»" % [npc_name, message], portrait)
-	# _show_message resets any previous speaker, so assign the current one afterwards.
-	npc_manager.focus_speaker(npc_id, player.global_position)
-
-func _try_investigation_clue(p: Vector2) -> bool:
-	if not zone_manager.in_forest or quest_manager.state != QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
-		return false
-	for i in range(clue_positions.size()):
-		if not clue_found[i] and p.distance_to(clue_positions[i]) <= 65.0:
-			clue_found[i] = true
-			quest_manager.register_clue()
-			_show_message("Encontraste un rastro extraño (%d/3). Parece que algo grande pasó por aquí." % quest_manager.clues_found)
-			zone_manager.queue_redraw()
-			_save_game()
-			return true
-	return false
+	return interaction_manager.get_context()
 
 func _refresh_quest_tracker() -> void:
 	if hud != null:
@@ -251,9 +156,7 @@ func _on_player_defeated() -> void:
 func _show_message(message: String, portrait: Texture2D = null) -> void:
 	if hud == null:
 		return
-	npc_manager.reset_facing()
-	hud.show_message(message, portrait)
-	message_timer = 5.0
+	interaction_manager.show_message(message, portrait)
 
 func _setup_inventory(data: Dictionary = {}) -> void:
 	inventory = INVENTORY.new()
@@ -321,7 +224,7 @@ func _save_game() -> void:
 			"clues_found": quest_manager.clues_found if quest_manager != null else 0,
 		},
 		"clues_found": quest_manager.clues_found if quest_manager != null else 0,
-		"clue_found": clue_found,
+		"clue_found": interaction_manager.clue_found if interaction_manager != null else [false, false, false],
 		"in_forest": zone_manager.in_forest if zone_manager != null else false,
 		"position": {
 			"x": player.position.x if player != null else 850.0,
