@@ -20,6 +20,8 @@ const CHARACTER_UI = preload("res://scripts/ui/character_ui.gd")
 const FEET := 18
 const WORLD_SIZE := Vector2(1672.0, 941.0)
 const SAVE_VERSION := 1
+const HERB_SPOTS: Array[Vector2] = [Vector2(240, 540), Vector2(1405, 190), Vector2(508, 530)]
+const HERB_RESPAWN_SECONDS := 60.0
 
 var player: CharacterBody2D
 var message_label: Label
@@ -30,7 +32,7 @@ var day_label: Label
 var day_number: int = 1
 var game_minutes: float = 8.0 * 60.0
 var message_timer: float = 0.0
-var collected_herbs: int = 0
+var herb_cooldowns: Array[float] = [0.0, 0.0, 0.0]
 var npcs: Array[Node2D] = []
 var enemies: Array[Node2D] = []
 var quest_manager: Node
@@ -98,7 +100,6 @@ func _load_game_data(data: Dictionary) -> void:
 
 	game_minutes = float(data.get("game_minutes", 8.0 * 60.0))
 	day_number = int(data.get("day_number", 1))
-	collected_herbs = int(data.get("collected_herbs", 0))
 
 	var loaded_clues = data.get("clue_found", [])
 	if loaded_clues is Array and loaded_clues.size() == clue_found.size():
@@ -130,6 +131,9 @@ func _process(delta: float) -> void:
 		if message_timer <= 0.0:
 			dialog_box.hide_box()
 			_reset_dialogue_npc_facing()
+	for i in range(herb_cooldowns.size()):
+		if herb_cooldowns[i] > 0.0:
+			herb_cooldowns[i] = maxf(0.0, herb_cooldowns[i] - delta)
 
 	_update_depth()
 	_check_exits()
@@ -367,20 +371,26 @@ func _interact() -> void:
 			_show_npc_message(str(nearest_npc.get("npc_id")), str(nearest_npc.get("display_name")), str(nearest_npc.get("dialogue")))
 	elif _try_investigation_clue(p):
 		pass
-	elif p.distance_to(Vector2(240, 540)) < 75.0 or p.distance_to(Vector2(1405, 190)) < 75.0 or p.distance_to(Vector2(508, 530)) < 75.0:
-		collected_herbs += 1
-		_show_message("Hierba silvestre ×1 añadida. Total: %d" % collected_herbs)
-		_save_game()
-	elif p.distance_to(Vector2(505, 325)) < 100.0:
-		_show_message("Mira, la posadera: «¡Bienvenido a Villa Roble, viajero!»")
+	elif _nearest_herb_spot(p) != -1:
+		var herb_index := _nearest_herb_spot(p)
+		if herb_cooldowns[herb_index] > 0.0:
+			_show_message("Esta hierba aún está creciendo. Vuelve en %d s." % ceili(herb_cooldowns[herb_index]))
+		else:
+			herb_cooldowns[herb_index] = HERB_RESPAWN_SECONDS
+			inventory.add("hierba", 1)
+			_show_message("Hierba silvestre ×1 añadida. Total: %d" % inventory.count("hierba"))
 	elif p.distance_to(Vector2(1255, 325)) < 100.0:
 		_show_message("Tienda general: aquí podrás comprar pociones y provisiones.")
-	elif p.distance_to(Vector2(490, 800)) < 100.0:
-		_show_message("Borin, el herrero: «Cuando tengas minerales, podré fabricar equipo.»")
 	elif p.distance_to(Vector2(1248, 830)) < 100.0:
 		_show_message("Alcaldía: el bosque está inquieto. Pronto necesitaremos ayuda.")
 	else:
 		_show_message("No hay nada con lo que interactuar cerca.")
+
+func _nearest_herb_spot(p: Vector2) -> int:
+	for i in range(HERB_SPOTS.size()):
+		if p.distance_to(HERB_SPOTS[i]) < 75.0:
+			return i
+	return -1
 
 func _interact_with_alden() -> void:
 	if quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.NOT_STARTED:
@@ -483,10 +493,13 @@ func _setup_inventory(data: Dictionary = {}) -> void:
 		inventory.add("pocion", 3)
 	else:
 		inventory.from_data(data.get("inventory", {}))
+		var legacy_herbs := int(data.get("collected_herbs", 0))
+		if legacy_herbs > 0:
+			inventory.add("hierba", legacy_herbs)
 		experience = int(data.get("experience", 0))
 		gold = int(data.get("gold", 0))
 		test_feathers = data.get("test_feathers", false)
-	if not test_feathers:  # entrega provisional, una sola vez, para probar
+	if not test_feathers and OS.is_debug_build():  # entrega provisional, una sola vez, para probar
 		test_feathers = true
 		inventory.add("pluma", 2)
 	progression = PROGRESSION.new()
@@ -542,7 +555,6 @@ func _save_game() -> void:
 		},
 		"game_minutes": game_minutes,
 		"day_number": day_number,
-		"collected_herbs": collected_herbs,
 	}
 	SAVE.save(save_dict)
 

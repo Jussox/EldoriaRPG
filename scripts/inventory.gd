@@ -14,6 +14,7 @@ const ITEMS := {
 	"pocion": {"n": "Poción menor", "cat": "Consumibles", "heal": 30},
 	"pluma": {"n": "Pluma de resurrección", "cat": "Consumibles"},
 	"gel": {"n": "Gel", "cat": "Materiales"},
+	"hierba": {"n": "Hierba silvestre", "cat": "Materiales"},
 }
 
 var capacity := 30  # ampliable
