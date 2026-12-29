@@ -37,7 +37,16 @@ jobs:
         shell: bash
         run: |
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort | tail -n 1)"
-          yes | "$SDKMANAGER" --licenses >/dev/null
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERROR: No se encontró sdkmanager"
+            exit 1
+          fi
+
+          echo "Usando sdkmanager: $SDKMANAGER"
+
+          "$SDKMANAGER" --licenses <<< "$(printf 'y\n%.0s' {1..100})"
+
           "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Export Godot project
