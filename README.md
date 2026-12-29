@@ -16,8 +16,8 @@ Prototipo inicial en desarrollo. El objetivo de plataforma es **Android**, en or
 
 ## Controles del prototipo
 
-- PC: WASD o flechas para moverse; E para interactuar.
-- Pantalla táctil: cruceta y botón E en pantalla.
+- PC: WASD o flechas para moverse; E interactuar; ESPACIO atacar; 1, 2, 3 habilidades. F9 suma 100 EXP (solo en depuración).
+- Pantalla táctil: joystick, botones de ataque, E, auto y habilidades.
 
 ## Exportación Android
 

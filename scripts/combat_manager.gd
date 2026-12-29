@@ -12,11 +12,26 @@ signal rewards_gained(experience: int, gold: int)
 var player: Node2D
 var current_target: Node
 var cooldown: float = 0.0
+var auto_attack := false
+var crit_chance := 0.0
 
 func _process(delta: float) -> void:
 	cooldown = maxf(0.0, cooldown - delta)
 	if not is_instance_valid(current_target):
 		current_target = null
+	elif auto_attack and cooldown <= 0.0 and not player.is_defeated:
+		if player.global_position.distance_to(current_target.global_position) <= attack_range:
+			attack()
+
+func select(enemy: Node) -> void:
+	if is_instance_valid(current_target):
+		current_target.selected = false
+		current_target.queue_redraw()
+	current_target = enemy
+	if enemy:
+		enemy.selected = true
+		enemy.queue_redraw()
+	target_changed.emit(enemy)
 
 func register_player(value: Node2D) -> void:
 	player = value
@@ -33,14 +48,13 @@ func select_nearest_target() -> Node:
 		if distance < nearest_distance:
 			nearest_distance = distance
 			nearest = candidate
-	current_target = nearest
-	target_changed.emit(current_target)
+	select(nearest)
 	return current_target
 
 func attack() -> bool:
 	if cooldown > 0.0:
 		return false
-	if not is_instance_valid(player):
+	if not is_instance_valid(player) or player.is_defeated:
 		return false
 	if not is_instance_valid(current_target):
 		select_nearest_target()
@@ -52,9 +66,13 @@ func attack() -> bool:
 		combat_message.emit("Acércate al enemigo para atacar.")
 		return false
 	if current_target.has_method("take_damage"):
-		current_target.take_damage(attack_damage)
+		var critical := randf() < crit_chance
+		var damage := int(attack_damage * 1.5) if critical else attack_damage
+		var target_name := str(current_target.get("enemy_name"))
 		cooldown = attack_cooldown
-		combat_message.emit("Golpeas a %s por %d de daño." % [str(current_target.get("enemy_name")), attack_damage])
+		# El mensaje va antes del daño para no tapar el de victoria
+		combat_message.emit("%s a %s por %d de daño." % ["¡Crítico! Golpeas" if critical else "Golpeas", target_name, damage])
+		current_target.take_damage(damage)
 		return true
 	return false
 

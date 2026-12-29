@@ -19,9 +19,17 @@ var target: Node2D
 var attack_timer: float = 0.0
 var hurt_timer: float = 0.0
 var facing: Vector2 = Vector2.DOWN
+var behavior := "agresivo"  # agresivo, pasivo o huidizo (provisional)
+var provoked := false
+var selected := false
+var home: Vector2
+var wander_target: Vector2
+var wander_timer := 0.0
 
 func _ready() -> void:
 	health = max_health
+	home = position
+	wander_target = position
 	add_to_group("enemies")
 	queue_redraw()
 
@@ -36,17 +44,25 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var distance := global_position.distance_to(target.global_position)
-	if distance <= detection_range and distance > attack_range:
-		var direction := global_position.direction_to(target.global_position)
-		facing = direction
-		velocity = direction * move_speed
-	elif distance <= attack_range:
-		velocity = Vector2.ZERO
+	var alive: bool = not target.get("is_defeated")
+	var hostile: bool = alive and (provoked or behavior == "agresivo") and distance <= (maxf(detection_range, 340.0) if provoked else detection_range)
+	velocity = Vector2.ZERO
+	if behavior == "huidizo" and provoked and health < max_health * 0.5 and distance <= detection_range:
+		velocity = -global_position.direction_to(target.global_position) * move_speed
+	elif hostile and distance > attack_range:
+		velocity = global_position.direction_to(target.global_position) * move_speed
+	elif hostile:
 		if attack_timer <= 0.0 and target.has_method("take_damage"):
 			target.take_damage(attack_damage)
 			attack_timer = attack_cooldown
 	else:
-		velocity = Vector2.ZERO
+		provoked = false
+		wander_timer -= delta
+		if wander_timer <= 0.0:
+			wander_timer = randf_range(2.0, 4.0)
+			wander_target = home + Vector2(randf_range(-60, 60), randf_range(-40, 40))
+		if position.distance_to(wander_target) > 4.0:
+			velocity = position.direction_to(wander_target) * move_speed * 0.4
 	move_and_slide()
 
 func take_damage(amount: int) -> void:
@@ -54,12 +70,15 @@ func take_damage(amount: int) -> void:
 		return
 	health = maxi(0, health - amount)
 	hurt_timer = 0.16
+	provoked = true
 	queue_redraw()
 	if health == 0:
 		defeated.emit(self, experience_reward, gold_reward)
 		queue_free()
 
 func _draw() -> void:
+	if selected:
+		draw_arc(Vector2(0, 8), 20.0, 0.0, TAU, 32, Color.YELLOW, 2.0)
 	var tint := Color.WHITE if hurt_timer <= 0.0 else Color(1.0, 0.45, 0.45, 1.0)
 	_draw_shadow_ellipse(Vector2(0, 12), Vector2(15, 5), Color(0, 0, 0, 0.22))
 	draw_circle(Vector2.ZERO, 13.0, body_color * tint)

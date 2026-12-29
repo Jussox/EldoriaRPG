@@ -6,18 +6,24 @@ signal defeated
 @export var speed: float = 190.0
 @export var max_health: int = 100
 
-const WORLD_RECT := Rect2(20.0, 20.0, 1760.0, 1160.0)
+const WORLD_RECT := Rect2(0.0, 0.0, 1672.0, 941.0)
 
 var health: int
 var facing_direction: Vector2 = Vector2.DOWN
 var hurt_cooldown: float = 0.0
 var hurt_visual_timer: float = 0.0
 var is_defeated: bool = false
+var defense: int = 0
 
 @onready var animated_sprite: AnimatedSprite2D = $AnimatedSprite2D
 
 func _ready() -> void:
 	health = max_health
+	# Colision en los pies, para poder pasar por detras de los objetos
+	var feet_shape := CircleShape2D.new()
+	feet_shape.radius = 8.0
+	$CollisionShape2D.shape = feet_shape
+	$CollisionShape2D.position = Vector2(0, 14)
 	var camera := get_node_or_null("Camera2D") as Camera2D
 	if camera:
 		camera.limit_left = int(WORLD_RECT.position.x)
@@ -62,7 +68,7 @@ func _update_animation(is_moving: bool) -> void:
 func take_damage(amount: int) -> void:
 	if amount <= 0 or is_defeated or hurt_cooldown > 0.0:
 		return
-	health = maxi(0, health - amount)
+	health = maxi(0, health - maxi(1, amount - defense))
 	hurt_cooldown = 0.55
 	hurt_visual_timer = 0.16
 	health_changed.emit(health, max_health)

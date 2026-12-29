@@ -5,10 +5,25 @@ const NPC_SCENE: PackedScene = preload("res://scenes/NPC.tscn")
 const ENEMY_SCENE: PackedScene = preload("res://scenes/Enemy.tscn")
 const QUEST_MANAGER_SCRIPT = preload("res://scripts/quest_manager.gd")
 const COMBAT_MANAGER_SCRIPT = preload("res://scripts/combat_manager.gd")
-const WORLD_SIZE := Vector2(1800.0, 1200.0)
+const MAP_TEXTURE: Texture2D = preload("res://assets/map/villa_roble.png")
+const FRONT_TEXTURE: Texture2D = preload("res://assets/map/villa_roble_frente.png")
+const FOREST_TEXTURE: Texture2D = preload("res://assets/map/bosque.png")
+const FOREST_FRONT: Texture2D = preload("res://assets/map/bosque_frente.png")
+const Zonas = preload("res://scripts/zonas.gd")
+const DIALOG_BOX_SCRIPT = preload("res://scripts/dialog_box.gd")
+const INVENTORY = preload("res://scripts/inventory.gd")
+const INVENTORY_UI = preload("res://scripts/inventory_ui.gd")
+const SAVE = preload("res://scripts/save_manager.gd")
+const PROGRESSION = preload("res://scripts/progression/progression.gd")
+const HUD = preload("res://scripts/ui/hud.gd")
+const CHARACTER_UI = preload("res://scripts/ui/character_ui.gd")
+const FEET := 18
+const WORLD_SIZE := Vector2(1672.0, 941.0)
 
 var player: CharacterBody2D
 var message_label: Label
+var dialogue_portrait: TextureRect
+var current_dialogue_npc: Node2D
 var time_label: Label
 var game_minutes: float = 8.0 * 60.0
 var message_timer: float = 0.0
@@ -19,16 +34,31 @@ var quest_manager: Node
 var combat_manager: Node
 var quest_tracker_label: Label
 var health_label: Label
-var clue_positions: Array[Vector2] = [Vector2(1390, 360), Vector2(1510, 590), Vector2(1600, 820)]
+var clue_positions: Array[Vector2] = [Vector2(520, 270), Vector2(1080, 710), Vector2(1430, 260)]
 var clue_found: Array[bool] = [false, false, false]
 var experience: int = 0
 var gold: int = 0
+var in_forest: bool = false
+var zone_nodes: Array[Node] = []
+var dead_enemies: Array[String] = []
+var dialog_box: Control
+var zone_label: Label
+var inventory: Node
+var progression: Node
+var mp_label: Label
+var base_attack_cooldown: float
+var base_health: int
+var base_attack: int
+var target_label: Label
+var revive_box: VBoxContainer
+var revive_here: Button
+var test_feathers := false
 
 func _ready() -> void:
 	player = PLAYER_SCENE.instantiate()
 	add_child(player)
-	player.position = Vector2(500.0, 610.0)
-	_create_world_collisions()
+	player.position = Vector2(850, 575)
+	_build_zone()
 	quest_manager = QUEST_MANAGER_SCRIPT.new()
 	add_child(quest_manager)
 	quest_manager.quest_updated.connect(_refresh_quest_tracker)
@@ -40,9 +70,11 @@ func _ready() -> void:
 	player.health_changed.connect(_on_player_health_changed)
 	player.defeated.connect(_on_player_defeated)
 	_create_npcs()
-	_create_enemies()
 	_make_ui()
-	_show_message("¡Bienvenido a Villa Roble! Explora con WASD, interactúa con E y combate con ESPACIO.")
+	_setup_inventory()
+	_setup_combat_ui()
+	_setup_hud()
+	_show_message("¡Bienvenido a Villa Roble! Muévete con el joystick, interactúa con E y combate con ⚔.")
 
 func _process(delta: float) -> void:
 	game_minutes += delta * (2.0 / 3.0)
@@ -54,7 +86,47 @@ func _process(delta: float) -> void:
 	if message_timer > 0.0:
 		message_timer -= delta
 		if message_timer <= 0.0:
-			message_label.visible = false
+			dialog_box.hide_box()
+			_reset_dialogue_npc_facing()
+
+	_update_depth()
+	_check_exits()
+
+func _update_depth() -> void:
+	player.z_index = int(player.position.y) + FEET
+	for npc in npcs:
+		npc.z_index = int(npc.position.y) + FEET
+	for enemy in enemies:
+		if is_instance_valid(enemy):
+			enemy.z_index = int(enemy.position.y) + 12
+
+func _check_exits() -> void:
+	var p: Vector2 = player.position
+	if not in_forest and p.x > 1645.0 and p.y > 370.0 and p.y < 475.0:
+		_change_zone(true, Vector2(70, p.y))
+	elif in_forest and p.x < 25.0 and p.y > 360.0 and p.y < 500.0:
+		_change_zone(false, Vector2(1600, clampf(p.y, 385.0, 455.0)))
+
+func _change_zone(to_forest: bool, spawn: Vector2) -> void:
+	in_forest = to_forest
+	player.position = spawn
+	var camera := player.get_node_or_null("Camera2D") as Camera2D
+	if camera:
+		camera.reset_smoothing()
+	for enemy in enemies:
+		if is_instance_valid(enemy):
+			enemy.remove_from_group("enemies")
+			enemy.queue_free()
+	enemies.clear()
+	for npc in npcs:
+		npc.visible = not in_forest
+		npc.process_mode = Node.PROCESS_MODE_DISABLED if in_forest else Node.PROCESS_MODE_INHERIT
+	_build_zone()
+	if in_forest:
+		_create_enemies()
+	zone_label.text = "MINIMAPA\n● Tú\n" + ("Bosque Susurrante" if in_forest else "Villa Roble")
+	_show_message("Entras al Bosque Susurrante. ¡Cuidado con las criaturas!" if in_forest else "Vuelves a Villa Roble.")
+	queue_redraw()
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event.is_action_pressed("interact"):
@@ -62,25 +134,27 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("attack"):
 		combat_manager.attack()
 
-func _create_world_collisions() -> void:
-	_add_rect_obstacle(Vector2(1185, 270), Vector2(130, 540))
-	_add_rect_obstacle(Vector2(1185, 945), Vector2(130, 510))
-	_add_house_obstacles(Vector2(180, 340))
-	_add_house_obstacles(Vector2(690, 340))
-	_add_house_obstacles(Vector2(180, 760))
-	_add_house_obstacles(Vector2(690, 760))
-	_add_circle_obstacle(Vector2(480, 550), 37.0)
-	for p in [Vector2(80,120), Vector2(180,130), Vector2(290,160), Vector2(780,120),
-		Vector2(900,180), Vector2(1020,130), Vector2(1370,160), Vector2(1510,110),
-		Vector2(1600,260), Vector2(150,980), Vector2(300,1080), Vector2(820,1030),
-		Vector2(970,940), Vector2(1370,900), Vector2(1510,1050), Vector2(1690,960)]:
-		_add_circle_obstacle(p + Vector2(0, 8), 19.0)
-
-func _add_house_obstacles(pos: Vector2) -> void:
-	_add_rect_obstacle(pos + Vector2(75, 54), Vector2(150, 12))
-	_add_rect_obstacle(pos + Vector2(8, 100), Vector2(12, 104))
-	_add_rect_obstacle(pos + Vector2(142, 100), Vector2(12, 104))
-	_add_rect_obstacle(pos + Vector2(75, 145), Vector2(150, 10))
+func _build_zone() -> void:
+	for node in zone_nodes:
+		node.queue_free()
+	zone_nodes.clear()
+	var front: Texture2D = FOREST_FRONT if in_forest else FRONT_TEXTURE
+	var objects: Array = Zonas.BOSQUE_FRENTE if in_forest else Zonas.PUEBLO_FRENTE
+	for data in objects:
+		var sprite := Sprite2D.new()
+		sprite.texture = front
+		sprite.region_enabled = true
+		sprite.region_rect = data[0]
+		sprite.centered = false
+		sprite.position = data[0].position
+		sprite.z_index = data[1]
+		add_child(sprite)
+		zone_nodes.append(sprite)
+	if not in_forest:
+		for r in Zonas.PUEBLO_RECTS:
+			_add_rect_obstacle(r.get_center(), r.size)
+	for c in (Zonas.BOSQUE_CIRCULOS if in_forest else Zonas.PUEBLO_CIRCULOS):
+		_add_circle_obstacle(Vector2(c.x, c.y), c.z)
 
 func _add_rect_obstacle(center: Vector2, size: Vector2) -> void:
 	var body := StaticBody2D.new()
@@ -91,6 +165,7 @@ func _add_rect_obstacle(center: Vector2, size: Vector2) -> void:
 	collision.shape = shape
 	body.add_child(collision)
 	add_child(body)
+	zone_nodes.append(body)
 
 func _add_circle_obstacle(center: Vector2, radius: float) -> void:
 	var body := StaticBody2D.new()
@@ -101,15 +176,16 @@ func _add_circle_obstacle(center: Vector2, radius: float) -> void:
 	collision.shape = shape
 	body.add_child(collision)
 	add_child(body)
+	zone_nodes.append(body)
 
 func _create_npcs() -> void:
 	var npc_data := [
-		{"id": "mira", "name": "Mira", "role": "Posadera", "position": Vector2(250, 520), "dialogue": "¡Bienvenido a Villa Roble! Si necesitas descansar, la posada siempre tiene una cama disponible.", "color": Color("#9b5871")},
-		{"id": "alden", "name": "Alden", "role": "Alcalde", "position": Vector2(760, 520), "dialogue": "Los animales están huyendo del Bosque Susurrante. Me preocupa que algo los esté asustando.", "color": Color("#8d7447")},
-		{"id": "borin", "name": "Borin", "role": "Herrero", "position": Vector2(250, 940), "dialogue": "Tráeme minerales de las cuevas y podré preparar equipo para tu aventura.", "color": Color("#66717c")},
-		{"id": "elara", "name": "Elara", "role": "Herbolaria", "position": Vector2(900, 860), "dialogue": "Las hierbas silvestres crecen cerca del río. Ten cuidado al recolectarlas.", "color": Color("#557d55")},
-		{"id": "tomas", "name": "Tomas", "role": "Anciano", "position": Vector2(900, 360), "dialogue": "He vivido aquí toda mi vida. El bosque no siempre fue tan silencioso.", "color": Color("#8a806a")},
-		{"id": "lia", "name": "Lía", "role": "Habitante", "position": Vector2(1010, 620), "dialogue": "¿Has visto a mi pequeña mascota? Desapareció cerca del bosque…", "color": Color("#bd8b58")}
+		{"id": "mira", "name": "Mira", "role": "Posadera", "position": Vector2(505, 350), "dialogue": "¡Bienvenido a Villa Roble! Si necesitas descansar, la posada siempre tiene una cama disponible.", "color": Color("#9b5871")},
+		{"id": "alden", "name": "Alden", "role": "Alcalde", "position": Vector2(965, 440), "dialogue": "Los animales están huyendo del Bosque Susurrante. Me preocupa que algo los esté asustando.", "color": Color("#8d7447")},
+		{"id": "borin", "name": "Borin", "role": "Herrero", "position": Vector2(380, 820), "dialogue": "Tráeme minerales de las cuevas y podré preparar equipo para tu aventura.", "color": Color("#66717c")},
+		{"id": "elara", "name": "Elara", "role": "Herbolaria", "position": Vector2(1255, 350), "dialogue": "Las hierbas silvestres crecen cerca del río. Ten cuidado al recolectarlas.", "color": Color("#557d55")},
+		{"id": "tomas", "name": "Tomás", "role": "Anciano", "position": Vector2(230, 362), "dialogue": "He vivido aquí toda mi vida. El bosque no siempre fue tan silencioso.", "color": Color("#8a806a")},
+		{"id": "lia", "name": "Lía", "role": "Habitante", "position": Vector2(730, 480), "dialogue": "¿Has visto a mi pequeña mascota? Desapareció cerca del bosque…", "color": Color("#bd8b58")}
 	]
 	for data in npc_data:
 		var npc = NPC_SCENE.instantiate()
@@ -124,13 +200,16 @@ func _create_npcs() -> void:
 
 func _create_enemies() -> void:
 	var spawn_data := [
-		{"name": "Slime verde", "position": Vector2(1390, 360), "color": Color("#79c943"), "health": 30, "damage": 5, "exp": 8, "gold": 2},
-		{"name": "Slime azul", "position": Vector2(1510, 590), "color": Color("#48b9e8"), "health": 36, "damage": 6, "exp": 10, "gold": 3},
-		{"name": "Conejo salvaje", "position": Vector2(1600, 820), "color": Color("#d7d0c6"), "health": 24, "damage": 4, "exp": 7, "gold": 1}
+		{"name": "Slime verde", "position": Vector2(580, 260), "color": Color("#79c943"), "health": 30, "damage": 5, "exp": 8, "gold": 2},
+		{"name": "Slime azul", "position": Vector2(1040, 660), "color": Color("#48b9e8"), "health": 36, "damage": 6, "exp": 10, "gold": 3},
+		{"name": "Conejo salvaje", "position": Vector2(1420, 300), "color": Color("#d7d0c6"), "health": 24, "damage": 4, "exp": 7, "gold": 1}
 	]
 	for data in spawn_data:
+		if dead_enemies.has(data["name"]) or enemies.any(func(e): return is_instance_valid(e) and e.enemy_name == data["name"]):
+			continue
 		var enemy = ENEMY_SCENE.instantiate()
 		enemy.enemy_name = data["name"]
+		enemy.behavior = {"Slime azul": "pasivo", "Conejo salvaje": "huidizo"}.get(data["name"], "agresivo")
 		enemy.position = data["position"]
 		enemy.body_color = data["color"]
 		enemy.max_health = data["health"]
@@ -139,61 +218,20 @@ func _create_enemies() -> void:
 		enemy.gold_reward = data["gold"]
 		enemy.target = player
 		enemy.defeated.connect(combat_manager.on_enemy_defeated)
+		enemy.defeated.connect(_on_enemy_killed)
 		add_child(enemy)
 		enemies.append(enemy)
 
+func _on_enemy_killed(enemy: EldoriaEnemy, _exp: int, _gold: int) -> void:
+	dead_enemies.append(enemy.enemy_name)
+
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, WORLD_SIZE), Color("#6f9d58"))
-	for x in range(0, 1800, 48):
-		for y in range(0, 1200, 48):
-			if ((x / 48) + (y / 48)) % 2 == 0:
-				draw_rect(Rect2(x, y, 48, 48), Color("#75a45d"))
-			if ((x * 7 + y * 3) % 11) == 0:
-				draw_circle(Vector2(x + 17, y + 20), 2.0, Color("#a6bd69"))
-	draw_rect(Rect2(0, 560, 1800, 112), Color("#b89a68"))
-	draw_rect(Rect2(430, 0, 115, 1200), Color("#b89a68"))
-	draw_rect(Rect2(1120, 0, 130, 1200), Color("#4c9db0"))
-	for y in range(20, 1200, 75):
-		draw_line(Vector2(1135, y), Vector2(1235, y + 20), Color("#80c5cf"), 4.0)
-	draw_rect(Rect2(1095, 540, 180, 150), Color("#9b7952"))
-	for x in range(1105, 1270, 30):
-		draw_line(Vector2(x, 545), Vector2(x, 685), Color("#634c39"), 4.0)
-	draw_rect(Rect2(330, 420, 300, 260), Color("#c5a778"))
-	draw_circle(Vector2(480, 550), 39.0, Color("#7a6348"))
-	draw_circle(Vector2(480, 550), 28.0, Color("#4c9db0"))
-	_draw_house(Vector2(180, 340), Color("#a85f45"), "POSADA")
-	_draw_house(Vector2(690, 340), Color("#8c6a9f"), "TIENDA")
-	_draw_house(Vector2(180, 760), Color("#9b744e"), "HERRERÍA")
-	_draw_house(Vector2(690, 760), Color("#bd9a55"), "ALCALDÍA")
-	for p in [Vector2(80,120), Vector2(180,130), Vector2(290,160), Vector2(780,120),
-		Vector2(900,180), Vector2(1020,130), Vector2(1370,160), Vector2(1510,110),
-		Vector2(1600,260), Vector2(150,980), Vector2(300,1080), Vector2(820,1030),
-		Vector2(970,940), Vector2(1370,900), Vector2(1510,1050), Vector2(1690,960)]:
-		_draw_tree(p)
-	for p in [Vector2(850,520), Vector2(940,720), Vector2(1010,820), Vector2(1380,650), Vector2(1580,500)]:
-		draw_circle(p, 8.0, Color("#d5c95a"))
-		draw_line(p, p + Vector2(-7,-12), Color("#3d7845"), 4.0)
-		draw_line(p, p + Vector2(7,-12), Color("#3d7845"), 4.0)
-	if quest_manager != null and quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
+	draw_texture_rect(FOREST_TEXTURE if in_forest else MAP_TEXTURE, Rect2(Vector2.ZERO, WORLD_SIZE), false)
+	if in_forest and quest_manager != null and quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
 		for i in range(clue_positions.size()):
 			if not clue_found[i]:
 				draw_circle(clue_positions[i], 13.0, Color("#d8c56b"))
 				draw_circle(clue_positions[i], 6.0, Color("#fff0a8"))
-
-func _draw_house(pos: Vector2, roof: Color, sign_text: String) -> void:
-	draw_rect(Rect2(pos.x, pos.y + 42, 150, 105), Color("#d6c49a"))
-	draw_rect(Rect2(pos.x - 12, pos.y + 20, 174, 48), roof)
-	draw_rect(Rect2(pos.x + 57, pos.y + 92, 34, 55), Color("#694a35"))
-	draw_rect(Rect2(pos.x + 18, pos.y + 75, 27, 27), Color("#83b7c2"))
-	draw_rect(Rect2(pos.x + 105, pos.y + 75, 27, 27), Color("#83b7c2"))
-	draw_string(ThemeDB.fallback_font, Vector2(pos.x + 8, pos.y + 12), sign_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#fff1d2"))
-
-func _draw_tree(pos: Vector2) -> void:
-	draw_rect(Rect2(pos.x - 7, pos.y + 12, 14, 27), Color("#765238"))
-	draw_circle(pos, 25.0, Color("#315f3d"))
-	draw_circle(pos + Vector2(-12,-8), 17.0, Color("#477d48"))
-	draw_circle(pos + Vector2(12,-10), 17.0, Color("#3d7042"))
-	draw_rect(Rect2(pos.x - 3, pos.y - 2, 6, 6), Color("#8fb35b"))
 
 func _make_ui() -> void:
 	var layer := CanvasLayer.new()
@@ -218,83 +256,76 @@ func _make_ui() -> void:
 	health_label = Label.new()
 	health_label.text = "PV: %d/%d" % [player.health, player.max_health]
 	vbox.add_child(health_label)
+	mp_label = Label.new()
+	vbox.add_child(mp_label)
+
+	dialog_box = DIALOG_BOX_SCRIPT.new()
+	dialog_box.position = Vector2(215, 12)
+	dialog_box.size = Vector2(560, 108)
+	layer.add_child(dialog_box)
+
+	dialogue_portrait = TextureRect.new()
+	dialogue_portrait.position = Vector2(16, 16)
+	dialogue_portrait.size = Vector2(76, 76)
+	dialogue_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	dialogue_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	dialogue_portrait.visible = false
+	dialog_box.add_child(dialogue_portrait)
+
 	message_label = Label.new()
-	message_label.position = Vector2(220, 18)
-	message_label.size = Vector2(520, 54)
+	message_label.position = Vector2(20, 14)
+	message_label.size = Vector2(520, 80)
 	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	message_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	message_label.add_theme_font_size_override("font_size", 16)
 	message_label.add_theme_color_override("font_color", Color("#fff5d9"))
-	layer.add_child(message_label)
-	var help := Label.new()
-	help.text = "WASD / flechas: mover   E: interactuar   ESPACIO: atacar"
-	help.position = Vector2(14, 510)
-	help.add_theme_color_override("font_color", Color("#fff5d9"))
-	layer.add_child(help)
-	_add_touch_button(layer, "▲", Vector2(92, 390), "move_up")
-	_add_touch_button(layer, "▼", Vector2(92, 462), "move_down")
-	_add_touch_button(layer, "◀", Vector2(20, 426), "move_left")
-	_add_touch_button(layer, "▶", Vector2(164, 426), "move_right")
-	var action := Button.new()
-	action.text = "E"
-	action.position = Vector2(850, 430)
-	action.size = Vector2(76, 76)
-	action.add_theme_font_size_override("font_size", 24)
-	action.pressed.connect(_interact)
-	layer.add_child(action)
-	var attack_button := Button.new()
-	attack_button.text = "⚔"
-	attack_button.position = Vector2(760, 430)
-	attack_button.size = Vector2(76, 76)
-	attack_button.add_theme_font_size_override("font_size", 24)
-	attack_button.pressed.connect(combat_manager.attack)
-	layer.add_child(attack_button)
-	var mini := ColorRect.new()
-	mini.position = Vector2(790, 14)
-	mini.size = Vector2(155, 100)
-	mini.color = Color("#263c32")
-	layer.add_child(mini)
+	dialog_box.add_child(message_label)
+
+	var minimap_panel := ColorRect.new()
+	minimap_panel.position = Vector2(790, 14)
+	minimap_panel.size = Vector2(155, 100)
+	minimap_panel.color = Color("#263c32")
+	layer.add_child(minimap_panel)
 	var mini_label := Label.new()
-	mini_label.text = "MINIMAPA\n● Tú   ~ Río\nVilla Roble"
+	zone_label = mini_label
+	mini_label.text = "MINIMAPA\n● Tú\nVilla Roble"
 	mini_label.position = Vector2(800, 19)
 	mini_label.add_theme_font_size_override("font_size", 12)
 	mini_label.add_theme_color_override("font_color", Color("#e8e5c6"))
 	layer.add_child(mini_label)
 
-func _add_touch_button(layer: CanvasLayer, label_text: String, pos: Vector2, action_name: String) -> void:
-	var button := Button.new()
-	button.text = label_text
-	button.position = pos
-	button.size = Vector2(64, 64)
-	button.add_theme_font_size_override("font_size", 23)
-	button.button_down.connect(func(): Input.action_press(action_name))
-	button.button_up.connect(func(): Input.action_release(action_name))
-	layer.add_child(button)
-
 func _interact() -> void:
 	var p: Vector2 = player.position
 	var nearest_npc: Node2D = null
 	var nearest_distance := 80.0
+	if in_forest:
+		if not _try_investigation_clue(p):
+			_show_message("No hay nada con lo que interactuar cerca.")
+		return
 	for npc in npcs:
 		var distance := p.distance_to(npc.position)
 		if distance < nearest_distance:
 			nearest_distance = distance
 			nearest_npc = npc
 	if nearest_npc != null:
+		if nearest_npc.has_method("face_player"):
+			nearest_npc.face_player(player.global_position)
 		if str(nearest_npc.get("npc_id")) == "alden":
 			_interact_with_alden()
 		else:
-			_show_message(str(nearest_npc.get("dialogue")))
+			_show_npc_message(str(nearest_npc.get("npc_id")), str(nearest_npc.get("display_name")), str(nearest_npc.get("dialogue")))
 	elif _try_investigation_clue(p):
 		pass
-	elif p.distance_to(Vector2(850, 520)) < 75.0 or p.distance_to(Vector2(940, 720)) < 75.0 or p.distance_to(Vector2(1010, 820)) < 75.0:
+	elif p.distance_to(Vector2(240, 540)) < 75.0 or p.distance_to(Vector2(1405, 190)) < 75.0 or p.distance_to(Vector2(508, 530)) < 75.0:
 		collected_herbs += 1
 		_show_message("Hierba silvestre ×1 añadida. Total: %d" % collected_herbs)
-	elif p.distance_to(Vector2(250, 390)) < 130.0:
+	elif p.distance_to(Vector2(505, 325)) < 100.0:
 		_show_message("Mira, la posadera: «¡Bienvenido a Villa Roble, viajero!»")
-	elif p.distance_to(Vector2(760, 390)) < 130.0:
+	elif p.distance_to(Vector2(1255, 325)) < 100.0:
 		_show_message("Tienda general: aquí podrás comprar pociones y provisiones.")
-	elif p.distance_to(Vector2(250, 810)) < 130.0:
+	elif p.distance_to(Vector2(490, 800)) < 100.0:
 		_show_message("Borin, el herrero: «Cuando tengas minerales, podré fabricar equipo.»")
-	elif p.distance_to(Vector2(760, 810)) < 130.0:
+	elif p.distance_to(Vector2(1248, 830)) < 100.0:
 		_show_message("Alcaldía: el bosque está inquieto. Pronto necesitaremos ayuda.")
 	else:
 		_show_message("No hay nada con lo que interactuar cerca.")
@@ -302,19 +333,44 @@ func _interact() -> void:
 func _interact_with_alden() -> void:
 	if quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.NOT_STARTED:
 		quest_manager.start_forest_investigation()
-		_show_message("Alden: «Algo está asustando a los animales. Busca tres rastros extraños al otro lado del puente y vuelve a contarme qué encontraste.»")
+		_show_npc_message("alden", "Alden", "Algo está asustando a los animales. Busca tres rastros extraños en el bosque, cruzando el puente del este y vuelve a contarme qué encontraste.")
 	elif quest_manager.can_complete():
 		if quest_manager.complete_forest_investigation():
 			experience += quest_manager.experience_reward
 			gold += quest_manager.gold_reward
-			_show_message("Alden: «Esto confirma mis sospechas. Gracias por ayudar al pueblo.» Misión completada: +50 EXP, +25 oro.")
+			_show_npc_message("alden", "Alden", "Esto confirma mis sospechas. Gracias por ayudar al pueblo. Misión completada: +50 EXP, +25 oro.")
+			_save_game()
 	elif quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
-		_show_message("Alden: «Busca tres rastros extraños en el bosque, más allá del puente. Después vuelve conmigo.»")
+		_show_npc_message("alden", "Alden", "Busca tres rastros extraños en el bosque, cruzando el puente del este. Después vuelve conmigo.")
 	else:
-		_show_message("Alden: «El pueblo te agradece tu ayuda. Mantente alerta, viajero.»")
+		_show_npc_message("alden", "Alden", "El pueblo te agradece tu ayuda. Mantente alerta, viajero.")
+
+func _show_npc_message(npc_id: String, npc_name: String, message: String) -> void:
+	# A generic message closes the previous speaker before opening this dialogue.
+	_reset_dialogue_npc_facing()
+	var portrait_path := "res://assets/characters/npcs/%s/portrait_256.png" % npc_id.to_lower()
+	var portrait := load(portrait_path) as Texture2D
+	_show_message("%s: «%s»" % [npc_name, message])
+	# _show_message resets any previous speaker, so assign the current one afterwards.
+	for npc in npcs:
+		if str(npc.get("npc_id")) == npc_id.to_lower():
+			current_dialogue_npc = npc
+			if npc.has_method("face_player"):
+				npc.face_player(player.global_position)
+			break
+	if dialogue_portrait != null and portrait != null:
+		dialogue_portrait.texture = portrait
+		dialogue_portrait.visible = true
+		_layout_message(true)
+
+func _reset_dialogue_npc_facing() -> void:
+	if current_dialogue_npc != null and is_instance_valid(current_dialogue_npc):
+		if current_dialogue_npc.has_method("return_to_default"):
+			current_dialogue_npc.return_to_default()
+	current_dialogue_npc = null
 
 func _try_investigation_clue(p: Vector2) -> bool:
-	if quest_manager.state != QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
+	if not in_forest or quest_manager.state != QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
 		return false
 	for i in range(clue_positions.size()):
 		if not clue_found[i] and p.distance_to(clue_positions[i]) <= 65.0:
@@ -333,17 +389,158 @@ func _refresh_quest_tracker() -> void:
 func _on_rewards_gained(exp_reward: int, gold_reward: int) -> void:
 	experience += exp_reward
 	gold += gold_reward
+	inventory.add("gel")  # botín provisional
 
 func _on_player_health_changed(current: int, maximum: int) -> void:
 	if health_label != null:
 		health_label.text = "PV: %d/%d" % [current, maximum]
 
 func _on_player_defeated() -> void:
-	_show_message("Has caído en combate. La recuperación todavía está pendiente de implementar.")
+	var feathers: int = inventory.count("pluma")
+	revive_here.text = "Revivir aquí (plumas: %d)" % feathers
+	revive_here.disabled = feathers == 0
+	revive_box.show()
+	_show_message("Has caído. No pierdes experiencia ni objetos.")
 
 func _show_message(message: String) -> void:
 	if message_label == null:
 		return
+	_reset_dialogue_npc_facing()
 	message_label.text = message
-	message_label.visible = true
-	message_timer = 4.0
+	_layout_message(false)
+	dialog_box.show_box()
+	message_timer = 5.0
+	if dialogue_portrait != null:
+		dialogue_portrait.visible = false
+
+func _layout_message(with_portrait: bool) -> void:
+	message_label.position.x = 104.0 if with_portrait else 20.0
+	message_label.size = Vector2(436.0 if with_portrait else 520.0, 80.0)
+
+func _setup_inventory() -> void:
+	inventory = INVENTORY.new()
+	add_child(inventory)
+	base_health = player.max_health
+	base_attack = combat_manager.attack_damage
+	base_attack_cooldown = combat_manager.attack_cooldown
+	var data := SAVE.load_data()
+	if data.is_empty():
+		for id in ["espada", "escudo", "tunica", "anillo"]:
+			inventory.add(id)
+		inventory.add("pocion", 3)
+	else:
+		inventory.from_data(data.get("inventory", {}))
+		experience = int(data.get("experience", 0))
+		gold = int(data.get("gold", 0))
+		test_feathers = data.get("test_feathers", false)
+	if not test_feathers:  # entrega provisional, una sola vez, para probar
+		test_feathers = true
+		inventory.add("pluma", 2)
+	progression = PROGRESSION.new()
+	progression.game = self
+	progression.from_data(data.get("progression", {}))
+	add_child(progression)
+	var ui := INVENTORY_UI.new()
+	ui.inv = inventory
+	ui.player = player
+	add_child(ui)
+	inventory.changed.connect(_apply_equipment)
+	progression.changed.connect(_apply_equipment)
+	progression.leveled_up.connect(_on_leveled_up)
+	_apply_equipment()
+	player.health = player.max_health
+	player.health_changed.emit(player.health, player.max_health)
+
+func _apply_equipment() -> void:  # equipo + clase + atributos
+	combat_manager.attack_damage = base_attack + inventory.bonus("atk") + progression.attack_bonus()
+	combat_manager.attack_range = progression.attack_range()
+	combat_manager.attack_cooldown = base_attack_cooldown * progression.attack_speed()
+	combat_manager.crit_chance = progression.crit_chance()
+	player.defense = inventory.bonus("def") + progression.defense_bonus()
+	player.max_health = base_health + inventory.bonus("hp") + progression.health_bonus()
+	player.health = mini(player.health, player.max_health)
+	player.health_changed.emit(player.health, player.max_health)
+	_save_game()
+
+func _on_leveled_up(new_level: int) -> void:
+	if not player.is_defeated:
+		player.health = player.max_health
+		player.health_changed.emit(player.health, player.max_health)
+	_show_message("¡Subiste al nivel %d! Abre Personaje para repartir tus puntos." % new_level)
+
+func _save_game() -> void:
+	SAVE.save({"inventory": inventory.to_data(), "experience": experience, "gold": gold, "test_feathers": test_feathers, "progression": progression.to_data()})
+
+func _notification(what: int) -> void:
+	if inventory != null and what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED]:
+		_save_game()
+
+func _setup_combat_ui() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	target_label = Label.new()
+	target_label.position = Vector2(390, 126)
+	layer.add_child(target_label)
+	revive_box = VBoxContainer.new()
+	revive_box.position = Vector2(380, 220)
+	revive_box.visible = false
+	layer.add_child(revive_box)
+	revive_here = _touch_button("", func():
+		if inventory.consume("pluma"):
+			_revive(false))
+	revive_box.add_child(revive_here)
+	revive_box.add_child(_touch_button("Volver a Villa Roble", func(): _revive(true)))
+	var timer := Timer.new()  # reaparición provisional de monstruos
+	timer.wait_time = 30.0
+	timer.autostart = true
+	timer.timeout.connect(func():
+		dead_enemies.clear()
+		if in_forest:
+			_create_enemies())
+	add_child(timer)
+
+func _touch_button(text: String, action: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(110, 48)
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(action)
+	return b
+
+func _revive(to_town: bool) -> void:
+	revive_box.hide()
+	player.is_defeated = false
+	player.health = player.max_health
+	player.hurt_cooldown = 3.0
+	player.health_changed.emit(player.health, player.max_health)
+	if to_town:
+		if in_forest:
+			_change_zone(false, Vector2(850, 575))
+		else:
+			player.position = Vector2(850, 575)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_select_enemy_at(get_global_mouse_position())
+	elif event is InputEventScreenTouch and event.pressed and event.index > 0:  # segundo dedo
+		_select_enemy_at(get_canvas_transform().affine_inverse() * event.position)
+
+func _select_enemy_at(point: Vector2) -> void:
+	for enemy in enemies:
+		if is_instance_valid(enemy) and enemy.position.distance_to(point) < 32.0:
+			combat_manager.select(enemy)
+			return
+
+func _setup_hud() -> void:
+	var hud := HUD.new()
+	hud.game = self
+	hud.progression = progression
+	add_child(hud)
+	var character := CHARACTER_UI.new()
+	character.progression = progression
+	add_child(character)
+
+func _physics_process(_delta: float) -> void:
+	mp_label.text = "PM: %d/%d  ·  %s Nv %d" % [int(progression.mp), progression.max_mp(), progression.job, progression.level()]
+	var t = combat_manager.current_target
+	target_label.text = "%s  PV %d/%d" % [t.enemy_name, t.health, t.max_health] if is_instance_valid(t) else ""
