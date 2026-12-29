@@ -8,20 +8,27 @@ signal clues_changed
 signal quest_rewarded(exp_reward: int, gold_reward: int)
 signal sleep_requested
 signal class_master_requested
+signal station_requested(prof_id: String)
 
 const QUEST_MANAGER_SCRIPT = preload("res://scripts/quest_manager.gd")
 const CLASSES_DATA = preload("res://scripts/data/classes.gd")
 const HERB_SPOTS: Array[Vector2] = [Vector2(240, 540), Vector2(1405, 190), Vector2(508, 530)]
+const ORE_SPOTS_TOWN: Array[Vector2] = [Vector2(150, 440)]
+const ORE_SPOTS_FOREST: Array[Vector2] = [Vector2(360, 620), Vector2(1480, 440)]
 const HERB_RESPAWN_SECONDS := 60.0
+const ORE_RESPAWN_SECONDS := 60.0
 const INN_BED_POS := Vector2(395, 365)
 const INN_BED_RADIUS := 60.0
 
 var clue_positions: Array[Vector2] = [Vector2(520, 270), Vector2(1080, 710), Vector2(1430, 260)]
 var clue_found: Array[bool] = [false, false, false]
 var herb_cooldowns: Array[float] = [0.0, 0.0, 0.0]
+var ore_cooldowns_town: Array[float] = [0.0]
+var ore_cooldowns_forest: Array[float] = [0.0, 0.0]
 var message_timer: float = 0.0
 var inventory: Node
 var progression: Node
+var profession_manager: Node
 var day_night: Node
 
 var _player: CharacterBody2D
@@ -45,6 +52,12 @@ func _process(delta: float) -> void:
 	for i in range(herb_cooldowns.size()):
 		if herb_cooldowns[i] > 0.0:
 			herb_cooldowns[i] = maxf(0.0, herb_cooldowns[i] - delta)
+	for i in range(ore_cooldowns_town.size()):
+		if ore_cooldowns_town[i] > 0.0:
+			ore_cooldowns_town[i] = maxf(0.0, ore_cooldowns_town[i] - delta)
+	for i in range(ore_cooldowns_forest.size()):
+		if ore_cooldowns_forest[i] > 0.0:
+			ore_cooldowns_forest[i] = maxf(0.0, ore_cooldowns_forest[i] - delta)
 
 func load_clues(data: Dictionary) -> void:
 	var loaded_clues = data.get("clue_found", [])
@@ -55,11 +68,20 @@ func load_clues(data: Dictionary) -> void:
 func interact() -> void:
 	var p: Vector2 = _player.position
 	if _zone_manager.in_forest:
-		if not _try_investigation_clue(p):
-			show_message("No hay nada con lo que interactuar cerca.")
+		if _try_investigation_clue(p):
+			return
+		var f_ore := _nearest_spot(p, ORE_SPOTS_FOREST, 60.0)
+		if f_ore != -1:
+			_gather_ore(f_ore, ore_cooldowns_forest)
+			return
+		show_message("No hay nada con lo que interactuar cerca.")
 		return
 	if p.distance_to(INN_BED_POS) <= INN_BED_RADIUS:
 		sleep_requested.emit()
+		return
+	var st_near: Dictionary = profession_manager.station_near(p, 55.0) if profession_manager != null else {}
+	if not st_near.is_empty():
+		station_requested.emit(str(st_near.get("id", "")))
 		return
 	var nearest_npc: Node2D = _npc_manager.find_nearest(p, 80.0)
 	if nearest_npc != null:
@@ -73,19 +95,53 @@ func interact() -> void:
 	elif _try_investigation_clue(p):
 		pass
 	elif _nearest_herb_spot(p) != -1:
-		var herb_index := _nearest_herb_spot(p)
-		if herb_cooldowns[herb_index] > 0.0:
-			show_message("Esta hierba aún está creciendo. Vuelve en %d s." % ceili(herb_cooldowns[herb_index]))
-		else:
-			herb_cooldowns[herb_index] = HERB_RESPAWN_SECONDS
-			inventory.add("hierba", 1)
-			show_message("Hierba silvestre ×1 añadida. Total: %d" % inventory.count("hierba"))
+		_gather_herb(_nearest_herb_spot(p))
+	elif _nearest_spot(p, ORE_SPOTS_TOWN, 60.0) != -1:
+		_gather_ore(_nearest_spot(p, ORE_SPOTS_TOWN, 60.0), ore_cooldowns_town)
 	elif p.distance_to(Vector2(1255, 325)) < 100.0:
 		show_message("Tienda general: aquí podrás comprar pociones y provisiones.")
 	elif p.distance_to(Vector2(1248, 830)) < 100.0:
 		show_message("Alcaldía: el bosque está inquieto. Pronto necesitaremos ayuda.")
 	else:
 		show_message("No hay nada con lo que interactuar cerca.")
+
+func _gather_herb(herb_index: int) -> void:
+	if profession_manager == null or not profession_manager.is_learned("recolector"):
+		show_message("Necesitas aprender la profesión Recolector con Elara.")
+		return
+	if inventory == null or inventory.count("hoz") <= 0:
+		show_message("Necesitas una Hoz de recolector para recoger hierbas.")
+		return
+	if herb_cooldowns[herb_index] > 0.0:
+		show_message("Esta hierba aún está creciendo. Vuelve en %d s." % ceili(herb_cooldowns[herb_index]))
+		return
+	herb_cooldowns[herb_index] = HERB_RESPAWN_SECONDS
+	inventory.add("hierba", 1)
+	profession_manager.add_exp("recolector", 8)
+	save_requested.emit()
+	show_message("Hierba silvestre ×1 añadida. Total: %d" % inventory.count("hierba"))
+
+func _gather_ore(ore_index: int, cooldowns: Array[float]) -> void:
+	if profession_manager == null or not profession_manager.is_learned("minero"):
+		show_message("Necesitas aprender la profesión Minero con el Instructor de oficios.")
+		return
+	if inventory == null or inventory.count("pico") <= 0:
+		show_message("Necesitas un Pico de minero para extraer minerales.")
+		return
+	if cooldowns[ore_index] > 0.0:
+		show_message("Esta veta está agotada. Vuelve en %d s." % ceili(cooldowns[ore_index]))
+		return
+	cooldowns[ore_index] = ORE_RESPAWN_SECONDS
+	inventory.add("mineral_hierro", 1)
+	profession_manager.add_exp("minero", 10)
+	save_requested.emit()
+	show_message("Mineral de hierro ×1 extraído. Total: %d" % inventory.count("mineral_hierro"))
+
+func _nearest_spot(p: Vector2, spots: Array[Vector2], radius: float) -> int:
+	for i in range(spots.size()):
+		if p.distance_to(spots[i]) < radius:
+			return i
+	return -1
 
 func get_context() -> Dictionary:
 	if _player == null:
@@ -96,13 +152,19 @@ func get_context() -> Dictionary:
 			for i in range(clue_positions.size()):
 				if not clue_found[i] and p.distance_to(clue_positions[i]) <= 65.0:
 					return {"enabled": true, "label": "Examinar"}
+		if _nearest_spot(p, ORE_SPOTS_FOREST, 60.0) != -1:
+			return {"enabled": true, "label": "Picar"}
 		return {"enabled": false, "label": "Interactuar"}
 	if p.distance_to(INN_BED_POS) <= INN_BED_RADIUS:
 		return {"enabled": true, "label": "Dormir"}
+	if profession_manager != null and not profession_manager.station_near(p, 55.0).is_empty():
+		return {"enabled": true, "label": "Fabricar"}
 	if _npc_manager.find_nearest(p, 80.0) != null:
 		return {"enabled": true, "label": "Hablar"}
 	if _nearest_herb_spot(p) != -1:
 		return {"enabled": true, "label": "Recoger"}
+	if _nearest_spot(p, ORE_SPOTS_TOWN, 60.0) != -1:
+		return {"enabled": true, "label": "Picar"}
 	if p.distance_to(Vector2(1255, 325)) < 100.0 or p.distance_to(Vector2(1248, 830)) < 100.0:
 		return {"enabled": true, "label": "Examinar"}
 	return {"enabled": false, "label": "Interactuar"}
@@ -192,10 +254,36 @@ func _interact_with_npc(npc_id: String, npc_name: String, default_dialogue: Stri
 		var qid := str(qinfo["active"][0])
 		var d: Dictionary = _quest_manager.get_def(qid)
 		var dlg := str(d.get("dialogues", {}).get("active", default_dialogue))
-		show_npc_message(npc_id, npc_name, dlg)
+		var choices: Array = _profession_choices(npc_id)
+		show_npc_message(npc_id, npc_name, dlg, choices)
+		return
+
+	var prof_choices := _profession_choices(npc_id)
+	if not prof_choices.is_empty():
+		var intro := "Puedo enseñarte un oficio si lo deseas." if default_dialogue.is_empty() else default_dialogue
+		show_npc_message(npc_id, npc_name, intro, prof_choices)
 		return
 
 	show_npc_message(npc_id, npc_name, default_dialogue)
+
+func _profession_choices(npc_id: String) -> Array:
+	var choices: Array = []
+	if profession_manager == null:
+		return choices
+	for d in profession_manager.professions_for_npc(npc_id):
+		var pid := str(d.get("id", ""))
+		var pname := str(d.get("name", pid))
+		if not profession_manager.is_learned(pid):
+			choices.append({
+				"label": "Aprender %s" % pname,
+				"action": func():
+					if profession_manager.learn(pid, inventory):
+						save_requested.emit()
+						var tool_id := str(d.get("tool", ""))
+						var extra := " (Recibiste tu herramienta)" if not tool_id.is_empty() else ""
+						show_message("¡Aprendiste la profesión %s!%s" % [pname, extra])
+			})
+	return choices
 
 func _complete_npc_quest(qid: String, npc_id: String, npc_name: String, day: int) -> void:
 	var rw: Dictionary = _quest_manager.complete_quest(qid, day)

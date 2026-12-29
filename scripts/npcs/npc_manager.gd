@@ -38,6 +38,16 @@ func create_npcs(parent: Node) -> void:
 	parent.add_child(master)
 	npcs.append(master)
 
+	# NPC provisional para Minero y Sastre
+	var prof_npc := CLASS_MASTER_SCRIPT.new()
+	prof_npc.npc_id = "maestro_oficios"
+	prof_npc.display_name = "Instructor de oficios"
+	prof_npc.role = "Oficios"
+	prof_npc.outfit_color = Color("#4a6b53")
+	prof_npc.position = Vector2(640, 295)
+	parent.add_child(prof_npc)
+	npcs.append(prof_npc)
+
 func _parse_position(raw_pos) -> Vector2:
 	if raw_pos is Dictionary:
 		return Vector2(float(raw_pos.get("x", 0.0)), float(raw_pos.get("y", 0.0)))

@@ -11,6 +11,8 @@ const HUD = preload("res://scripts/ui/hud.gd")
 const CHARACTER_UI = preload("res://scripts/ui/character_ui.gd")
 const CLASS_MASTER_UI = preload("res://scripts/ui/class_master_ui.gd")
 const QUESTS_UI = preload("res://scripts/ui/quests_ui.gd")
+const PROFESSIONS_MANAGER_SCRIPT = preload("res://scripts/progression/profession_manager.gd")
+const PROFESSIONS_UI = preload("res://scripts/ui/professions_ui.gd")
 const DAY_NIGHT_SCRIPT = preload("res://scripts/world/day_night.gd")
 const NPC_MANAGER_SCRIPT = preload("res://scripts/npcs/npc_manager.gd")
 const ENEMY_SPAWNER_SCRIPT = preload("res://scripts/enemies/enemy_spawner.gd")
@@ -40,6 +42,7 @@ var enemies: Array[Node2D]:
 	get:
 		return enemy_spawner.enemies
 var quest_manager: Node
+var profession_manager: Node
 var combat_manager: Node
 var experience: int = 0
 var gold: int = 0
@@ -86,6 +89,8 @@ func _start_game(save_data: Dictionary, new_character: Dictionary) -> void:
 	quest_manager = QUEST_MANAGER_SCRIPT.new()
 	add_child(quest_manager)
 	quest_manager.quest_updated.connect(_refresh_quest_tracker)
+	profession_manager = PROFESSIONS_MANAGER_SCRIPT.new()
+	add_child(profession_manager)
 	day_night = DAY_NIGHT_SCRIPT.new()
 	add_child(day_night)
 	combat_manager = COMBAT_MANAGER_SCRIPT.new()
@@ -123,8 +128,10 @@ func _start_game(save_data: Dictionary, new_character: Dictionary) -> void:
 	_setup_inventory(save_data)
 	quest_manager.inventory = inventory
 	quest_manager.from_data(save_data)
+	profession_manager.from_data(save_data)
 	interaction_manager.inventory = inventory
 	interaction_manager.progression = progression
+	interaction_manager.profession_manager = profession_manager
 	interaction_manager.day_night = day_night
 	enemy_spawner.inventory = inventory
 	combat_manager.progression = progression
@@ -309,6 +316,7 @@ func _save_game() -> void:
 			"clues_found": quest_manager.clues_found if quest_manager != null else 0,
 		},
 		"quests": quest_manager.to_data() if quest_manager != null else {},
+		"professions": profession_manager.to_data() if profession_manager != null else {},
 		"clues_found": quest_manager.clues_found if quest_manager != null else 0,
 		"clue_found": interaction_manager.clue_found if interaction_manager != null else [false, false, false],
 		"in_forest": zone_manager.in_forest if zone_manager != null else false,
@@ -363,10 +371,17 @@ func _setup_hud() -> void:
 	quests_ui.day_night = day_night
 	quests_ui.game = self
 	add_child(quests_ui)
+	var professions_ui := PROFESSIONS_UI.new()
+	professions_ui.profession_manager = profession_manager
+	professions_ui.inventory = inventory
+	professions_ui.game = self
+	add_child(professions_ui)
+	interaction_manager.station_requested.connect(professions_ui.open_station)
 	hud = HUD.new()
 	hud.game = self
 	hud.progression = progression
 	hud.inventory_ui = inventory_ui
 	hud.character_ui = character
 	hud.quests_ui = quests_ui
+	hud.professions_ui = professions_ui
 	add_child(hud)

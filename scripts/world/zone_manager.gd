@@ -126,13 +126,37 @@ func _draw() -> void:
 	draw_texture_rect(FOREST_TEXTURE if in_forest else MAP_TEXTURE, Rect2(Vector2.ZERO, WORLD_SIZE), false)
 	if not in_forest:
 		_draw_inn_bed()
+		_draw_crafting_stations()
+		_draw_resource_node(Vector2(150, 440), Color("#7a828e"), "Mineral")
 	else:
 		_draw_boss_arena()
+		_draw_resource_node(Vector2(360, 620), Color("#7a828e"), "Mineral")
+		_draw_resource_node(Vector2(1480, 440), Color("#7a828e"), "Mineral")
 	if in_forest and _quest_manager != null and _quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
 		for i in range(_clue_positions.size()):
 			if i < _clue_found.size() and not _clue_found[i]:
 				draw_circle(_clue_positions[i], 13.0, Color("#d8c56b"))
 				draw_circle(_clue_positions[i], 6.0, Color("#fff0a8"))
+
+func _draw_crafting_stations() -> void:
+	var stations := [
+		{"pos": Vector2(430, 815), "color": Color("#b5633c"), "label": "Fragua"},
+		{"pos": Vector2(1300, 355), "color": Color("#4a9b7b"), "label": "Alquimia"},
+		{"pos": Vector2(555, 355), "color": Color("#c48a47"), "label": "Cocina"},
+		{"pos": Vector2(695, 295), "color": Color("#7c8794"), "label": "Horno"},
+		{"pos": Vector2(1205, 355), "color": Color("#63944c"), "label": "Secadero"},
+		{"pos": Vector2(585, 295), "color": Color("#8c5e8a"), "label": "Telar"},
+	]
+	for s in stations:
+		var pos: Vector2 = s["pos"]
+		draw_rect(Rect2(pos - Vector2(12, 10), Vector2(24, 20)), Color("#2b1e16"))
+		draw_rect(Rect2(pos - Vector2(9, 7), Vector2(18, 14)), s["color"])
+		draw_string(ThemeDB.fallback_font, pos + Vector2(-36, -14), str(s["label"]), HORIZONTAL_ALIGNMENT_CENTER, 72.0, 10, Color("#fff5d9"))
+
+func _draw_resource_node(pos: Vector2, col: Color, label_txt: String) -> void:
+	draw_circle(pos, 11.0, Color(0.15, 0.16, 0.18, 0.85))
+	draw_circle(pos, 7.0, col)
+	draw_string(ThemeDB.fallback_font, pos + Vector2(-32, -14), label_txt, HORIZONTAL_ALIGNMENT_CENTER, 64.0, 10, Color("#dbe2eb"))
 
 func _draw_boss_arena() -> void:
 	var center := Vector2(1350, 640)

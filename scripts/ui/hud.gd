@@ -11,6 +11,7 @@ var progression: Node
 var inventory_ui: Node
 var character_ui: Node
 var quests_ui: Node
+var professions_ui: Node
 
 var stick: Control
 var skill_buttons: Array[Button] = []
@@ -295,7 +296,11 @@ func _build_modals() -> void:
 		game._save_game()
 		_menu_overlay.hide()
 		game._show_message("Partida guardada.")))
-	for item in ["Mapa (Próximamente)", "Mascotas (Próximamente)", "Profesiones (Próximamente)", "Configuración (Próximamente)"]:
+	menu_vbox.add_child(_modal_button("Profesiones", func():
+		_menu_overlay.hide()
+		if professions_ui != null:
+			professions_ui.open_overview()))
+	for item in ["Mapa (Próximamente)", "Mascotas (Próximamente)", "Configuración (Próximamente)"]:
 		var btn := _modal_button(item, func(): pass)
 		btn.disabled = true
 		menu_vbox.add_child(btn)

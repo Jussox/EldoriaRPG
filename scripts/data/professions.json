@@ -1,0 +1,76 @@
+{
+	"professions": [
+		{
+			"id": "herrero",
+			"name": "Herrero",
+			"npc_id": "borin",
+			"station": {"name": "Fragua de Borin", "x": 430, "y": 815},
+			"specialization": "PENDIENTE (Armero / Forjador rúnico)",
+			"recipes": [
+				{"id": "rec_espada_hierro", "result": "espada_guerrero", "q": 1, "level": 1, "exp": 20, "materials": [{"id": "lingote_hierro", "q": 2}, {"id": "gel", "q": 1}]},
+				{"id": "rec_escudo_madera", "result": "escudo", "q": 1, "level": 1, "exp": 15, "materials": [{"id": "lingote_hierro", "q": 1}, {"id": "fibra_vegetal", "q": 2}]},
+				{"id": "rec_casco_hierro", "result": "casco_hierro", "q": 1, "level": 2, "exp": 30, "materials": [{"id": "lingote_hierro", "q": 3}]}
+			]
+		},
+		{
+			"id": "alquimista",
+			"name": "Alquimista",
+			"npc_id": "elara",
+			"station": {"name": "Mesa de Alquimia", "x": 1300, "y": 355},
+			"specialization": "PENDIENTE (Boticario / Transmutador)",
+			"recipes": [
+				{"id": "rec_pocion_menor", "result": "pocion", "q": 1, "level": 1, "exp": 15, "materials": [{"id": "hierba", "q": 2}, {"id": "gel", "q": 1}]},
+				{"id": "rec_antidoto", "result": "antidoto", "q": 1, "level": 1, "exp": 18, "materials": [{"id": "hierba", "q": 2}, {"id": "esencia_verde", "q": 1}]},
+				{"id": "rec_pluma_alc", "result": "pluma", "q": 1, "level": 3, "exp": 40, "materials": [{"id": "esencia_verde", "q": 2}, {"id": "gema_bruta", "q": 1}]}
+			]
+		},
+		{
+			"id": "cocinero",
+			"name": "Cocinero",
+			"npc_id": "mira",
+			"station": {"name": "Cocina de la Posada", "x": 555, "y": 355},
+			"specialization": "PENDIENTE (Chef de batalla / Repostero)",
+			"recipes": [
+				{"id": "rec_te_hierbas", "result": "te_hierbas", "q": 1, "level": 1, "exp": 14, "materials": [{"id": "hierba", "q": 2}]},
+				{"id": "rec_caldo_gel", "result": "caldo_reparador", "q": 1, "level": 1, "exp": 18, "materials": [{"id": "hierba", "q": 1}, {"id": "gel", "q": 2}]},
+				{"id": "rec_racion", "result": "racion_viajero", "q": 1, "level": 2, "exp": 26, "materials": [{"id": "hierba", "q": 2}, {"id": "esencia_verde", "q": 1}]}
+			]
+		},
+		{
+			"id": "minero",
+			"name": "Minero",
+			"npc_id": "maestro_oficios",
+			"station": {"name": "Horno de Fundición", "x": 695, "y": 295},
+			"tool": "pico",
+			"specialization": "PENDIENTE (Extractor / Tallador de gemas)",
+			"recipes": [
+				{"id": "rec_lingote_hierro", "result": "lingote_hierro", "q": 1, "level": 1, "exp": 16, "materials": [{"id": "mineral_hierro", "q": 2}]},
+				{"id": "rec_gema_pulida", "result": "gema_bruta", "q": 1, "level": 2, "exp": 25, "materials": [{"id": "mineral_hierro", "q": 3}]}
+			]
+		},
+		{
+			"id": "recolector",
+			"name": "Recolector",
+			"npc_id": "elara",
+			"station": {"name": "Secadero de Plantas", "x": 1205, "y": 355},
+			"tool": "hoz",
+			"specialization": "PENDIENTE (Herborista / Leñador)",
+			"recipes": [
+				{"id": "rec_fibra_vegetal", "result": "fibra_vegetal", "q": 2, "level": 1, "exp": 14, "materials": [{"id": "hierba", "q": 2}]},
+				{"id": "rec_esencia_verde", "result": "esencia_verde", "q": 1, "level": 2, "exp": 22, "materials": [{"id": "hierba", "q": 3}]}
+			]
+		},
+		{
+			"id": "sastre",
+			"name": "Sastre",
+			"npc_id": "maestro_oficios",
+			"station": {"name": "Telar de Villa Roble", "x": 585, "y": 295},
+			"specialization": "PENDIENTE (Sastre arcano / Peletero)",
+			"recipes": [
+				{"id": "rec_tela_lino", "result": "tela_lino", "q": 1, "level": 1, "exp": 15, "materials": [{"id": "fibra_vegetal", "q": 2}]},
+				{"id": "rec_tunica_sastre", "result": "tunica", "q": 1, "level": 1, "exp": 20, "materials": [{"id": "tela_lino", "q": 2}]},
+				{"id": "rec_guantes_tela", "result": "guantes_tela", "q": 1, "level": 2, "exp": 28, "materials": [{"id": "tela_lino", "q": 2}, {"id": "gel", "q": 1}]}
+			]
+		}
+	]
+}

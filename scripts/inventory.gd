@@ -26,17 +26,45 @@ const ITEMS := {
 	"varita_invocador": {"n": "Varita espiritual", "cat": "Armas", "slot": "arma", "atk": 6, "hp": 5, "price": 12, "classes": ["Invocador"]},
 	"escudo": {"n": "Escudo de madera", "cat": "Armaduras", "slot": "secundaria", "def": 2, "price": 6, "classes": ["Aprendiz", "Guerrero", "Sacerdote"]},
 	"tunica": {"n": "Túnica de aprendiz", "cat": "Armaduras", "slot": "armadura", "def": 1, "hp": 10, "price": 6},
+	"casco_hierro": {"n": "Casco de hierro", "cat": "Armaduras", "slot": "casco", "def": 3, "hp": 8, "price": 14, "classes": ["Guerrero", "Sacerdote"]},
+	"guantes_tela": {"n": "Guantes de lino", "cat": "Armaduras", "slot": "guantes", "def": 1, "hp": 6, "price": 10},
 	"anillo": {"n": "Anillo simple", "cat": "Armaduras", "slot": "accesorio", "hp": 5, "r": 1, "price": 10},
 	"pocion": {"n": "Poción menor", "cat": "Consumibles", "heal": 30, "price": 5},
+	"antidoto": {"n": "Antídoto simple", "cat": "Consumibles", "heal": 10, "price": 6},
+	"te_hierbas": {"n": "Té de hierbas", "cat": "Consumibles", "heal": 20, "price": 5},
+	"caldo_reparador": {"n": "Caldo reparador", "cat": "Consumibles", "heal": 35, "price": 8},
+	"racion_viajero": {"n": "Ración de viajero", "cat": "Consumibles", "heal": 50, "price": 12},
 	"pluma": {"n": "Pluma de resurrección", "cat": "Consumibles", "price": 15},
+	"hoz": {"n": "Hoz de recolector", "cat": "Especiales", "price": 10},
+	"pico": {"n": "Pico de minero", "cat": "Especiales", "price": 10},
 	"gel": {"n": "Gel", "cat": "Materiales", "price": 2},
 	"hierba": {"n": "Hierba silvestre", "cat": "Materiales", "price": 2},
+	"mineral_hierro": {"n": "Mineral de hierro", "cat": "Materiales", "price": 3},
+	"lingote_hierro": {"n": "Lingote de hierro", "cat": "Materiales", "price": 7},
+	"gema_bruta": {"n": "Gema bruta", "cat": "Materiales", "price": 12},
+	"fibra_vegetal": {"n": "Fibra vegetal", "cat": "Materiales", "price": 3},
+	"esencia_verde": {"n": "Esencia verde", "cat": "Materiales", "price": 6},
+	"tela_lino": {"n": "Tela de lino", "cat": "Materiales", "price": 8},
 }
 
 var capacity := 30  # ampliable
 var bag: Array = []  # [{id, q}]
 var pending: Array = []  # se entregan al liberar espacio (banco: etapa 8)
 var equipped := {}
+
+func can_receive(id: String, amount: int = 1) -> bool:
+	if not ITEMS.has(id) or amount <= 0:
+		return false
+	var max_q: int = 1 if ITEMS[id].has("slot") else STACK
+	var remaining := amount
+	for s in bag:
+		if s.id == id and int(s.q) < max_q:
+			remaining -= mini(remaining, max_q - int(s.q))
+			if remaining <= 0:
+				return true
+	var free_slots := capacity - bag.size()
+	var needed_slots := int(ceil(float(remaining) / float(max_q)))
+	return free_slots >= needed_slots
 
 func add(id: String, amount := 1) -> void:
 	var left := _store(id, amount)
