@@ -1,0 +1,131 @@
+extends Node2D
+# Mapas, capas frontales, colisiones, transiciones de puente, marcas de pistas y profundidad.
+
+signal zone_changed(zone_label: String)
+signal message_requested(message: String)
+signal save_requested
+
+const MAP_TEXTURE: Texture2D = preload("res://assets/map/villa_roble.png")
+const FRONT_TEXTURE: Texture2D = preload("res://assets/map/villa_roble_frente.png")
+const FOREST_TEXTURE: Texture2D = preload("res://assets/map/bosque.png")
+const FOREST_FRONT: Texture2D = preload("res://assets/map/bosque_frente.png")
+const Zonas = preload("res://scripts/zonas.gd")
+const QUEST_MANAGER_SCRIPT = preload("res://scripts/quest_manager.gd")
+
+const FEET := 18
+const WORLD_SIZE := Vector2(1672.0, 941.0)
+
+var in_forest: bool = false
+var zone_nodes: Array[Node] = []
+
+var _world_parent: Node2D
+var _player: CharacterBody2D
+var _npc_manager: Node
+var _enemy_spawner: Node
+var _quest_manager: Node
+var _clue_positions: Array[Vector2] = []
+var _clue_found: Array[bool] = []
+
+func _ready() -> void:
+	# Dibuja siempre el suelo del mapa detrás del jugador, NPC, enemigos y capas frontales.
+	z_index = -100
+	z_as_relative = false
+
+func setup(world_parent: Node2D, player: CharacterBody2D, npc_manager: Node, enemy_spawner: Node, quest_manager: Node, clue_positions: Array[Vector2], clue_found: Array[bool]) -> void:
+	_world_parent = world_parent
+	_player = player
+	_npc_manager = npc_manager
+	_enemy_spawner = enemy_spawner
+	_quest_manager = quest_manager
+	_clue_positions = clue_positions
+	_clue_found = clue_found
+
+func _process(_delta: float) -> void:
+	if _player == null:
+		return
+	update_depth()
+	check_exits()
+
+func zone_name() -> String:
+	return "Bosque Susurrante" if in_forest else "Villa Roble"
+
+func update_depth() -> void:
+	_player.z_index = int(_player.position.y) + FEET
+	_npc_manager.update_depth(FEET)
+	_enemy_spawner.update_depth()
+
+func check_exits() -> void:
+	var p: Vector2 = _player.position
+	if not in_forest and p.x > 1645.0 and p.y > 370.0 and p.y < 475.0:
+		change_zone(true, Vector2(70, p.y))
+	elif in_forest and p.x < 25.0 and p.y > 360.0 and p.y < 500.0:
+		change_zone(false, Vector2(1600, clampf(p.y, 385.0, 455.0)))
+
+func change_zone(to_forest: bool, spawn: Vector2) -> void:
+	in_forest = to_forest
+	_player.position = spawn
+	apply_zone_state()
+	message_requested.emit("Entras al Bosque Susurrante. ¡Cuidado con las criaturas!" if in_forest else "Vuelves a Villa Roble.")
+	save_requested.emit()
+
+func apply_zone_state() -> void:
+	var camera := _player.get_node_or_null("Camera2D") as Camera2D
+	if camera:
+		camera.reset_smoothing()
+	_enemy_spawner.sync_zone(in_forest)
+	_npc_manager.set_active(not in_forest)
+	_build_zone()
+	zone_changed.emit(zone_name())
+	queue_redraw()
+
+func _build_zone() -> void:
+	for node in zone_nodes:
+		node.queue_free()
+	zone_nodes.clear()
+	var front: Texture2D = FOREST_FRONT if in_forest else FRONT_TEXTURE
+	var objects: Array = Zonas.BOSQUE_FRENTE if in_forest else Zonas.PUEBLO_FRENTE
+	for data in objects:
+		var sprite := Sprite2D.new()
+		sprite.texture = front
+		sprite.region_enabled = true
+		sprite.region_rect = data[0]
+		sprite.centered = false
+		sprite.position = data[0].position
+		sprite.z_index = data[1]
+		_world_parent.add_child(sprite)
+		zone_nodes.append(sprite)
+	if not in_forest:
+		for r in Zonas.PUEBLO_RECTS:
+			_add_rect_obstacle(r.get_center(), r.size)
+	for c in (Zonas.BOSQUE_CIRCULOS if in_forest else Zonas.PUEBLO_CIRCULOS):
+		_add_circle_obstacle(Vector2(c.x, c.y), c.z)
+
+func _add_rect_obstacle(center: Vector2, size: Vector2) -> void:
+	var body := StaticBody2D.new()
+	body.position = center
+	var collision := CollisionShape2D.new()
+	var shape := RectangleShape2D.new()
+	shape.size = size
+	collision.shape = shape
+	body.add_child(collision)
+	_world_parent.add_child(body)
+	zone_nodes.append(body)
+
+func _add_circle_obstacle(center: Vector2, radius: float) -> void:
+	var body := StaticBody2D.new()
+	body.position = center
+	var collision := CollisionShape2D.new()
+	var shape := CircleShape2D.new()
+	shape.radius = radius
+	collision.shape = shape
+	body.add_child(collision)
+	_world_parent.add_child(body)
+	zone_nodes.append(body)
+
+func _draw() -> void:
+	draw_texture_rect(FOREST_TEXTURE if in_forest else MAP_TEXTURE, Rect2(Vector2.ZERO, WORLD_SIZE), false)
+	if in_forest and _quest_manager != null and _quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
+		for i in range(_clue_positions.size()):
+			if i < _clue_found.size() and not _clue_found[i]:
+				draw_circle(_clue_positions[i], 13.0, Color("#d8c56b"))
+				draw_circle(_clue_positions[i], 6.0, Color("#fff0a8"))

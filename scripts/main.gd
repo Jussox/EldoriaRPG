@@ -3,11 +3,6 @@ extends Node2D
 const PLAYER_SCENE: PackedScene = preload("res://scenes/Player.tscn")
 const QUEST_MANAGER_SCRIPT = preload("res://scripts/quest_manager.gd")
 const COMBAT_MANAGER_SCRIPT = preload("res://scripts/combat_manager.gd")
-const MAP_TEXTURE: Texture2D = preload("res://assets/map/villa_roble.png")
-const FRONT_TEXTURE: Texture2D = preload("res://assets/map/villa_roble_frente.png")
-const FOREST_TEXTURE: Texture2D = preload("res://assets/map/bosque.png")
-const FOREST_FRONT: Texture2D = preload("res://assets/map/bosque_frente.png")
-const Zonas = preload("res://scripts/zonas.gd")
 const INVENTORY = preload("res://scripts/inventory.gd")
 const INVENTORY_UI = preload("res://scripts/inventory_ui.gd")
 const SAVE = preload("res://scripts/save_manager.gd")
@@ -17,8 +12,7 @@ const CHARACTER_UI = preload("res://scripts/ui/character_ui.gd")
 const DAY_NIGHT_SCRIPT = preload("res://scripts/world/day_night.gd")
 const NPC_MANAGER_SCRIPT = preload("res://scripts/npcs/npc_manager.gd")
 const ENEMY_SPAWNER_SCRIPT = preload("res://scripts/enemies/enemy_spawner.gd")
-const FEET := 18
-const WORLD_SIZE := Vector2(1672.0, 941.0)
+const ZONE_MANAGER_SCRIPT = preload("res://scripts/world/zone_manager.gd")
 const SAVE_VERSION := 1
 const HERB_SPOTS: Array[Vector2] = [Vector2(240, 540), Vector2(1405, 190), Vector2(508, 530)]
 const HERB_RESPAWN_SECONDS := 60.0
@@ -27,6 +21,7 @@ var player: CharacterBody2D
 var day_night: Node
 var npc_manager: Node
 var enemy_spawner: Node
+var zone_manager: Node2D
 var enemies: Array[Node2D]:
 	get:
 		return enemy_spawner.enemies
@@ -38,8 +33,6 @@ var clue_positions: Array[Vector2] = [Vector2(520, 270), Vector2(1080, 710), Vec
 var clue_found: Array[bool] = [false, false, false]
 var experience: int = 0
 var gold: int = 0
-var in_forest: bool = false
-var zone_nodes: Array[Node] = []
 var inventory: Node
 var inventory_ui: Node
 var progression: Node
@@ -71,13 +64,19 @@ func _ready() -> void:
 	enemy_spawner = ENEMY_SPAWNER_SCRIPT.new()
 	add_child(enemy_spawner)
 	enemy_spawner.setup(self, player, combat_manager)
+	zone_manager = ZONE_MANAGER_SCRIPT.new()
+	add_child(zone_manager)
+	zone_manager.setup(self, player, npc_manager, enemy_spawner, quest_manager, clue_positions, clue_found)
+	zone_manager.message_requested.connect(_show_message)
+	zone_manager.save_requested.connect(_save_game)
 
 	var save_data := SAVE.load_data()
 	_load_game_data(save_data)
 	_setup_inventory(save_data)
 	_setup_hud()
+	zone_manager.zone_changed.connect(hud.set_zone_name)
 	day_night.time_changed.connect(hud.set_time)
-	_apply_zone_state()
+	zone_manager.apply_zone_state()
 	_refresh_quest_tracker()
 	day_night.emit_current()
 	if save_data.is_empty():
@@ -85,11 +84,11 @@ func _ready() -> void:
 
 func _load_game_data(data: Dictionary) -> void:
 	if data.is_empty():
-		_apply_zone_state()
+		zone_manager.apply_zone_state()
 		_refresh_quest_tracker()
 		return
 
-	in_forest = bool(data.get("in_forest", false))
+	zone_manager.in_forest = bool(data.get("in_forest", false))
 	var pos = data.get("position", data.get("player_position", null))
 	if pos is Dictionary:
 		player.position = Vector2(float(pos.get("x", 850.0)), float(pos.get("y", 575.0)))
@@ -109,7 +108,7 @@ func _load_game_data(data: Dictionary) -> void:
 	var q_clues = quest_data.get("clues_found", data.get("clues_found", 0))
 	quest_manager.clues_found = int(q_clues)
 
-	_apply_zone_state()
+	zone_manager.apply_zone_state()
 	_refresh_quest_tracker()
 
 func _process(delta: float) -> void:
@@ -122,39 +121,6 @@ func _process(delta: float) -> void:
 	for i in range(herb_cooldowns.size()):
 		if herb_cooldowns[i] > 0.0:
 			herb_cooldowns[i] = maxf(0.0, herb_cooldowns[i] - delta)
-
-	_update_depth()
-	_check_exits()
-
-func _update_depth() -> void:
-	player.z_index = int(player.position.y) + FEET
-	npc_manager.update_depth(FEET)
-	enemy_spawner.update_depth()
-
-func _check_exits() -> void:
-	var p: Vector2 = player.position
-	if not in_forest and p.x > 1645.0 and p.y > 370.0 and p.y < 475.0:
-		_change_zone(true, Vector2(70, p.y))
-	elif in_forest and p.x < 25.0 and p.y > 360.0 and p.y < 500.0:
-		_change_zone(false, Vector2(1600, clampf(p.y, 385.0, 455.0)))
-
-func _change_zone(to_forest: bool, spawn: Vector2) -> void:
-	in_forest = to_forest
-	player.position = spawn
-	_apply_zone_state()
-	_show_message("Entras al Bosque Susurrante. ¡Cuidado con las criaturas!" if in_forest else "Vuelves a Villa Roble.")
-	_save_game()
-
-func _apply_zone_state() -> void:
-	var camera := player.get_node_or_null("Camera2D") as Camera2D
-	if camera:
-		camera.reset_smoothing()
-	enemy_spawner.sync_zone(in_forest)
-	npc_manager.set_active(not in_forest)
-	_build_zone()
-	if hud != null:
-		hud.set_zone_name("Bosque Susurrante" if in_forest else "Villa Roble")
-	queue_redraw()
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if _has_open_window():
@@ -170,61 +136,9 @@ func _has_open_window() -> bool:
 			return true
 	return false
 
-func _build_zone() -> void:
-	for node in zone_nodes:
-		node.queue_free()
-	zone_nodes.clear()
-	var front: Texture2D = FOREST_FRONT if in_forest else FRONT_TEXTURE
-	var objects: Array = Zonas.BOSQUE_FRENTE if in_forest else Zonas.PUEBLO_FRENTE
-	for data in objects:
-		var sprite := Sprite2D.new()
-		sprite.texture = front
-		sprite.region_enabled = true
-		sprite.region_rect = data[0]
-		sprite.centered = false
-		sprite.position = data[0].position
-		sprite.z_index = data[1]
-		add_child(sprite)
-		zone_nodes.append(sprite)
-	if not in_forest:
-		for r in Zonas.PUEBLO_RECTS:
-			_add_rect_obstacle(r.get_center(), r.size)
-	for c in (Zonas.BOSQUE_CIRCULOS if in_forest else Zonas.PUEBLO_CIRCULOS):
-		_add_circle_obstacle(Vector2(c.x, c.y), c.z)
-
-func _add_rect_obstacle(center: Vector2, size: Vector2) -> void:
-	var body := StaticBody2D.new()
-	body.position = center
-	var collision := CollisionShape2D.new()
-	var shape := RectangleShape2D.new()
-	shape.size = size
-	collision.shape = shape
-	body.add_child(collision)
-	add_child(body)
-	zone_nodes.append(body)
-
-func _add_circle_obstacle(center: Vector2, radius: float) -> void:
-	var body := StaticBody2D.new()
-	body.position = center
-	var collision := CollisionShape2D.new()
-	var shape := CircleShape2D.new()
-	shape.radius = radius
-	collision.shape = shape
-	body.add_child(collision)
-	add_child(body)
-	zone_nodes.append(body)
-
-func _draw() -> void:
-	draw_texture_rect(FOREST_TEXTURE if in_forest else MAP_TEXTURE, Rect2(Vector2.ZERO, WORLD_SIZE), false)
-	if in_forest and quest_manager != null and quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
-		for i in range(clue_positions.size()):
-			if not clue_found[i]:
-				draw_circle(clue_positions[i], 13.0, Color("#d8c56b"))
-				draw_circle(clue_positions[i], 6.0, Color("#fff0a8"))
-
 func _interact() -> void:
 	var p: Vector2 = player.position
-	if in_forest:
+	if zone_manager.in_forest:
 		if not _try_investigation_clue(p):
 			_show_message("No hay nada con lo que interactuar cerca.")
 		return
@@ -279,7 +193,7 @@ func get_interact_context() -> Dictionary:
 	if player == null:
 		return {"enabled": false, "label": "Interactuar"}
 	var p: Vector2 = player.position
-	if in_forest:
+	if zone_manager.in_forest:
 		if quest_manager != null and quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
 			for i in range(clue_positions.size()):
 				if not clue_found[i] and p.distance_to(clue_positions[i]) <= 65.0:
@@ -303,14 +217,14 @@ func _show_npc_message(npc_id: String, npc_name: String, message: String) -> voi
 	npc_manager.focus_speaker(npc_id, player.global_position)
 
 func _try_investigation_clue(p: Vector2) -> bool:
-	if not in_forest or quest_manager.state != QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
+	if not zone_manager.in_forest or quest_manager.state != QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
 		return false
 	for i in range(clue_positions.size()):
 		if not clue_found[i] and p.distance_to(clue_positions[i]) <= 65.0:
 			clue_found[i] = true
 			quest_manager.register_clue()
 			_show_message("Encontraste un rastro extraño (%d/3). Parece que algo grande pasó por aquí." % quest_manager.clues_found)
-			queue_redraw()
+			zone_manager.queue_redraw()
 			_save_game()
 			return true
 	return false
@@ -318,7 +232,8 @@ func _try_investigation_clue(p: Vector2) -> bool:
 func _refresh_quest_tracker() -> void:
 	if hud != null:
 		hud.set_quest_text(quest_manager.get_tracker_text())
-	queue_redraw()
+	if zone_manager != null:
+		zone_manager.queue_redraw()
 
 func _on_rewards_gained(exp_reward: int, gold_reward: int) -> void:
 	experience += exp_reward
@@ -407,7 +322,7 @@ func _save_game() -> void:
 		},
 		"clues_found": quest_manager.clues_found if quest_manager != null else 0,
 		"clue_found": clue_found,
-		"in_forest": in_forest,
+		"in_forest": zone_manager.in_forest if zone_manager != null else false,
 		"position": {
 			"x": player.position.x if player != null else 850.0,
 			"y": player.position.y if player != null else 575.0,
@@ -428,8 +343,8 @@ func _revive(to_town: bool) -> void:
 	player.hurt_cooldown = 3.0
 	player.health_changed.emit(player.health, player.max_health)
 	if to_town:
-		if in_forest:
-			_change_zone(false, Vector2(850, 575))
+		if zone_manager.in_forest:
+			zone_manager.change_zone(false, Vector2(850, 575))
 		else:
 			player.position = Vector2(850, 575)
 
