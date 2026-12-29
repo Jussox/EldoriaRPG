@@ -148,6 +148,9 @@ func _process(delta: float) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event.is_pressed() or event.is_echo():
 		return
+	for w in get_tree().get_nodes_in_group("ventanas"):
+		if w.visible:
+			return
 	var key := (event as InputEventKey).physical_keycode
 	if key >= KEY_1 and key <= KEY_3:
 		use_skill(key - KEY_1)

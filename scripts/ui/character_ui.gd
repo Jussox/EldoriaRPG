@@ -5,36 +5,61 @@ const Data = preload("res://scripts/data/classes.gd")
 const Progression = preload("res://scripts/progression/progression.gd")
 
 var progression: Node
+var overlay: Control
 var panel: PanelContainer
 var box: VBoxContainer
 var _pending_class := ""
 
 func _ready() -> void:
-	layer = 6
-	var open := _button("Personaje", _toggle)
-	open.position = Vector2(848, 122)
-	open.size = Vector2(98, 44)
-	add_child(open)
+	layer = 10
+	overlay = Control.new()
+	overlay.size = Vector2(960, 540)
+	overlay.visible = false
+	overlay.add_to_group("ventanas")
+	add_child(overlay)
+
+	var blocker := ColorRect.new()
+	blocker.size = Vector2(960, 540)
+	blocker.color = Color(0, 0, 0, 0.55)
+	blocker.mouse_filter = Control.MOUSE_FILTER_STOP
+	overlay.add_child(blocker)
+
 	panel = PanelContainer.new()
-	panel.position = Vector2(230, 30)
-	panel.size = Vector2(500, 440)
-	panel.visible = false
-	panel.add_to_group("ventanas")
-	add_child(panel)
+	panel.position = Vector2(210, 40)
+	panel.size = Vector2(540, 460)
+	overlay.add_child(panel)
+
+	var main_vbox := VBoxContainer.new()
+	panel.add_child(main_vbox)
+
+	var header := HBoxContainer.new()
+	main_vbox.add_child(header)
+	var title := Label.new()
+	title.text = "Personaje"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_font_size_override("font_size", 16)
+	header.add_child(title)
+	var close_btn := _button("Cerrar", func(): overlay.hide())
+	close_btn.custom_minimum_size = Vector2(84, 44)
+	header.add_child(close_btn)
+
 	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	panel.add_child(scroll)
+	main_vbox.add_child(scroll)
 	box = VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(box)
 	progression.changed.connect(refresh)
 	progression.leveled_up.connect(func(_l): refresh())
 
-func _toggle() -> void:
-	var show_it := not panel.visible
+func toggle_window() -> void:
+	var show_it := not overlay.visible
 	for w in get_tree().get_nodes_in_group("ventanas"):
 		w.hide()
-	panel.visible = show_it
+	if show_it:
+		get_tree().call_group("joysticks", "release")
+	overlay.visible = show_it
 	_pending_class = ""
 	refresh()
 
@@ -59,11 +84,10 @@ func _grid(columns: int) -> GridContainer:
 	return grid
 
 func refresh() -> void:
-	if not panel.visible:
+	if not overlay.visible:
 		return
 	for c in box.get_children():
 		c.queue_free()
-	box.add_child(_button("Cerrar", panel.hide))
 	_label("%s · Nivel %d · EXP %d / %d" % [progression.job, progression.level(), progression.game.experience, progression.next_level_experience()])
 	_label("Puntos de atributo: %d" % progression.attribute_points())
 	var attributes := _grid(3)

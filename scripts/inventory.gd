@@ -68,6 +68,27 @@ func consume(id: String) -> bool:
 			return true
 	return false
 
+func use_item(index: int, player: Node) -> bool:
+	if index < 0 or index >= bag.size() or player == null:
+		return false
+	var d: Dictionary = ITEMS[bag[index].id]
+	if not d.has("heal"):
+		return false
+	if player.is_defeated or player.health >= player.max_health:
+		return false
+	player.health = mini(player.max_health, player.health + int(d.heal))
+	player.health_changed.emit(player.health, player.max_health)
+	take(index)
+	claim_pending()
+	changed.emit()
+	return true
+
+func use_first(id: String, player: Node) -> bool:
+	for index in bag.size():
+		if bag[index].id == id:
+			return use_item(index, player)
+	return false
+
 func slot_for(id: String) -> String:
 	var slot: String = ITEMS[id].slot
 	if slot == "accesorio":

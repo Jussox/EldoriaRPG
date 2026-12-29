@@ -1,25 +1,377 @@
 extends CanvasLayer
-# Controles táctiles de combate: joystick, atacar, interactuar, auto y habilidades.
+# HUD unificado (960x540): estado, misión, objetivo, minimapa, reloj, botones, diálogo, joystick y combate.
 
 const TouchButton = preload("res://scripts/ui/touch_button.gd")
 const Joystick = preload("res://scripts/ui/joystick.gd")
+const DialogBox = preload("res://scripts/dialog_box.gd")
 const SKILL_POSITIONS: Array[Vector2] = [Vector2(672, 454), Vector2(764, 362), Vector2(856, 352)]
 
 var game: Node
 var progression: Node
+var inventory_ui: Node
+var character_ui: Node
+
+var stick: Control
 var skill_buttons: Array[Button] = []
 var auto_button: Button
+var potion_button: Button
+var interact_button: Button
+
+var status_header: Label
+var hp_bar: ProgressBar
+var hp_value_label: Label
+var mp_bar: ProgressBar
+var mp_value_label: Label
+var exp_bar: ProgressBar
+var exp_value_label: Label
+var gold_label: Label
+
+var quest_tracker_label: Label
+var target_panel: PanelContainer
+var target_name_label: Label
+var target_hp_bar: ProgressBar
+var zone_label: Label
+var clock_label: Label
+
+var dialog_box: Control
+var dialogue_portrait: TextureRect
+var message_label: Label
+
+var _modal_layer: CanvasLayer
+var _missions_overlay: Control
+var _missions_content: Label
+var _menu_overlay: Control
+var _revive_layer: CanvasLayer
+var _revive_overlay: Control
+var _revive_here_button: Button
+
+var _safe_left := 0.0
+var _safe_top := 0.0
+var _safe_right := 0.0
+var _safe_bottom := 0.0
 
 func _ready() -> void:
-	var stick := Joystick.new()
-	stick.position = Vector2(24, 356)
+	layer = 1
+	_compute_safe_margins()
+	_build_status_panel()
+	_build_quest_tracker()
+	_build_target_panel()
+	_build_minimap_and_clock()
+	_build_top_buttons()
+	_build_dialog_box()
+	_build_controls()
+	_build_modals()
+	_build_revive_window()
+
+func _compute_safe_margins() -> void:
+	var safe := DisplayServer.get_display_safe_area()
+	var win_size := Vector2(DisplayServer.window_get_size())
+	if win_size.x <= 0.0 or win_size.y <= 0.0 or safe.size.x <= 0 or safe.size.y <= 0:
+		return
+	var win_pos := Vector2(DisplayServer.window_get_position())
+	var scale_x := 960.0 / win_size.x
+	var scale_y := 540.0 / win_size.y
+	_safe_left = maxf(0.0, (float(safe.position.x) - win_pos.x) * scale_x)
+	_safe_top = maxf(0.0, (float(safe.position.y) - win_pos.y) * scale_y)
+	_safe_right = maxf(0.0, (win_pos.x + win_size.x - float(safe.end.x)) * scale_x)
+	_safe_bottom = maxf(0.0, (win_pos.y + win_size.y - float(safe.end.y)) * scale_y)
+
+func _hud_pos(base: Vector2) -> Vector2:
+	var x := base.x
+	var y := base.y
+	if base.x < 300.0:
+		x += _safe_left
+	elif base.x >= 600.0:
+		x -= _safe_right
+	if base.y < 250.0:
+		y += _safe_top
+	else:
+		y -= _safe_bottom
+	return Vector2(x, y)
+
+func _build_status_panel() -> void:
+	var panel := PanelContainer.new()
+	panel.position = _hud_pos(Vector2(14, 14))
+	panel.size = Vector2(190, 120)
+	add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 2)
+	panel.add_child(vbox)
+
+	status_header = Label.new()
+	status_header.text = "Aventurero · Aprendiz Nv 1"
+	status_header.add_theme_font_size_override("font_size", 11)
+	status_header.clip_text = true
+	vbox.add_child(status_header)
+
+	var hp_row := _make_bar_row("PV", Color("#b83b3b"))
+	hp_bar = hp_row["bar"]
+	hp_value_label = hp_row["label"]
+	vbox.add_child(hp_row["row"])
+
+	var mp_row := _make_bar_row("PM", Color("#3b6db8"))
+	mp_bar = mp_row["bar"]
+	mp_value_label = mp_row["label"]
+	vbox.add_child(mp_row["row"])
+
+	var exp_row := _make_bar_row("EXP", Color("#c99a3b"))
+	exp_bar = exp_row["bar"]
+	exp_value_label = exp_row["label"]
+	vbox.add_child(exp_row["row"])
+
+	gold_label = Label.new()
+	gold_label.text = "Oro: 0"
+	gold_label.add_theme_font_size_override("font_size", 11)
+	gold_label.add_theme_color_override("font_color", Color("#f2d06b"))
+	vbox.add_child(gold_label)
+
+func _make_bar_row(prefix: String, fill_color: Color) -> Dictionary:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(114, 14)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.show_percentage = false
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = fill_color
+	bar.add_theme_stylebox_override("fill", fill)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.12, 0.12, 0.14, 0.85)
+	bar.add_theme_stylebox_override("background", bg)
+	row.add_child(bar)
+
+	var lbl := Label.new()
+	lbl.text = "%s 0/0" % prefix
+	lbl.custom_minimum_size = Vector2(64, 14)
+	lbl.add_theme_font_size_override("font_size", 10)
+	row.add_child(lbl)
+	return {"row": row, "bar": bar, "label": lbl}
+
+func _build_quest_tracker() -> void:
+	var panel := PanelContainer.new()
+	panel.position = _hud_pos(Vector2(14, 142))
+	panel.size = Vector2(190, 60)
+	add_child(panel)
+
+	quest_tracker_label = Label.new()
+	quest_tracker_label.text = "MISIÓN\nHabla con Alden"
+	quest_tracker_label.add_theme_font_size_override("font_size", 11)
+	quest_tracker_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	panel.add_child(quest_tracker_label)
+
+	var btn := TouchButton.new()
+	btn.position = panel.position
+	btn.size = panel.size
+	btn.flat = true
+	btn.pressed.connect(_open_missions)
+	add_child(btn)
+
+func _build_target_panel() -> void:
+	target_panel = PanelContainer.new()
+	target_panel.position = _hud_pos(Vector2(380, 14))
+	target_panel.size = Vector2(200, 40)
+	target_panel.visible = false
+	add_child(target_panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 2)
+	target_panel.add_child(vbox)
+
+	target_name_label = Label.new()
+	target_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	target_name_label.add_theme_font_size_override("font_size", 11)
+	vbox.add_child(target_name_label)
+
+	target_hp_bar = ProgressBar.new()
+	target_hp_bar.custom_minimum_size = Vector2(180, 12)
+	target_hp_bar.show_percentage = false
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color("#c83e3e")
+	target_hp_bar.add_theme_stylebox_override("fill", fill)
+	vbox.add_child(target_hp_bar)
+
+func _build_minimap_and_clock() -> void:
+	var minimap_panel := ColorRect.new()
+	minimap_panel.position = _hud_pos(Vector2(790, 14))
+	minimap_panel.size = Vector2(156, 100)
+	minimap_panel.color = Color("#263c32")
+	add_child(minimap_panel)
+
+	zone_label = Label.new()
+	zone_label.text = "MINIMAPA\n● Tú\nVilla Roble"
+	zone_label.position = minimap_panel.position + Vector2(10, 6)
+	zone_label.size = Vector2(136, 88)
+	zone_label.add_theme_font_size_override("font_size", 12)
+	zone_label.add_theme_color_override("font_color", Color("#e8e5c6"))
+	add_child(zone_label)
+
+	var minimap_btn := TouchButton.new()
+	minimap_btn.position = minimap_panel.position
+	minimap_btn.size = minimap_panel.size
+	minimap_btn.flat = true
+	minimap_btn.pressed.connect(func(): game._show_message("Mapa general: Próximamente"))
+	add_child(minimap_btn)
+
+	clock_label = Label.new()
+	clock_label.position = _hud_pos(Vector2(790, 118))
+	clock_label.size = Vector2(156, 20)
+	clock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	clock_label.text = "Día 1 · 08:00"
+	clock_label.add_theme_font_size_override("font_size", 12)
+	clock_label.add_theme_color_override("font_color", Color("#f0ead2"))
+	add_child(clock_label)
+
+func _build_top_buttons() -> void:
+	_button("Misiones", _hud_pos(Vector2(644, 142)), Vector2(98, 44), 13, _open_missions)
+	_button("Mochila", _hud_pos(Vector2(746, 142)), Vector2(98, 44), 13, _toggle_inventory)
+	_button("Personaje", _hud_pos(Vector2(848, 142)), Vector2(98, 44), 13, _toggle_character)
+	_button("Menú", _hud_pos(Vector2(848, 192)), Vector2(98, 44), 13, _open_menu)
+
+func _build_dialog_box() -> void:
+	dialog_box = DialogBox.new()
+	dialog_box.position = _hud_pos(Vector2(196, 416))
+	dialog_box.size = Vector2(464, 110)
+	add_child(dialog_box)
+
+	dialogue_portrait = TextureRect.new()
+	dialogue_portrait.position = Vector2(14, 17)
+	dialogue_portrait.size = Vector2(76, 76)
+	dialogue_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	dialogue_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	dialogue_portrait.visible = false
+	dialog_box.add_child(dialogue_portrait)
+
+	message_label = Label.new()
+	message_label.position = Vector2(18, 14)
+	message_label.size = Vector2(428, 82)
+	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	message_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	message_label.add_theme_font_size_override("font_size", 15)
+	message_label.add_theme_color_override("font_color", Color("#fff5d9"))
+	dialog_box.add_child(message_label)
+
+func _build_controls() -> void:
+	stick = Joystick.new()
+	stick.position = _hud_pos(Vector2(24, 356))
 	stick.size = Vector2(160, 160)
 	add_child(stick)
-	_button("⚔", Vector2(856, 436), Vector2(88, 88), 30, func(): game.combat_manager.attack())
-	_button("E", Vector2(764, 448), Vector2(76, 76), 24, func(): game._interact())
-	auto_button = _button("Auto\nno", Vector2(672, 384), Vector2(84, 58), 13, _toggle_auto)
+
+	potion_button = _button("Poción\n0", _hud_pos(Vector2(672, 318)), Vector2(84, 58), 12, _use_quick_potion)
+	auto_button = _button("Auto\nno", _hud_pos(Vector2(672, 384)), Vector2(84, 58), 13, _toggle_auto)
 	for i in SKILL_POSITIONS.size():
-		skill_buttons.append(_button("", SKILL_POSITIONS[i], Vector2(84, 72), 13, progression.use_skill.bind(i)))
+		skill_buttons.append(_button("", _hud_pos(SKILL_POSITIONS[i]), Vector2(84, 72), 13, progression.use_skill.bind(i)))
+	interact_button = _button("Interactuar", _hud_pos(Vector2(764, 448)), Vector2(76, 76), 13, func(): game._interact())
+	_button("⚔", _hud_pos(Vector2(856, 436)), Vector2(88, 88), 30, func(): game.combat_manager.attack())
+
+func _build_modals() -> void:
+	_modal_layer = CanvasLayer.new()
+	_modal_layer.layer = 10
+	add_child(_modal_layer)
+
+	# Ventana de Misiones
+	_missions_overlay = _create_window_overlay(Vector2(230, 70), Vector2(500, 380), "Misiones", func(): _missions_overlay.hide())
+	_missions_content = Label.new()
+	_missions_content.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_missions_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_missions_overlay.get_node("Window/VBox").add_child(_missions_content)
+	_modal_layer.add_child(_missions_overlay)
+
+	# Ventana de Menú
+	_menu_overlay = _create_window_overlay(Vector2(300, 90), Vector2(360, 350), "Menú", func(): _menu_overlay.hide())
+	var menu_vbox := _menu_overlay.get_node("Window/VBox")
+	menu_vbox.add_child(_modal_button("Guardar partida", func():
+		game._save_game()
+		_menu_overlay.hide()
+		game._show_message("Partida guardada.")))
+	for item in ["Mapa (Próximamente)", "Mascotas (Próximamente)", "Profesiones (Próximamente)", "Configuración (Próximamente)"]:
+		var btn := _modal_button(item, func(): pass)
+		btn.disabled = true
+		menu_vbox.add_child(btn)
+	_modal_layer.add_child(_menu_overlay)
+
+func _build_revive_window() -> void:
+	_revive_layer = CanvasLayer.new()
+	_revive_layer.layer = 20
+	add_child(_revive_layer)
+
+	_revive_overlay = Control.new()
+	_revive_overlay.size = Vector2(960, 540)
+	_revive_overlay.visible = false
+	_revive_overlay.add_to_group("ventanas")
+	_revive_layer.add_child(_revive_overlay)
+
+	var blocker := ColorRect.new()
+	blocker.size = Vector2(960, 540)
+	blocker.color = Color(0, 0, 0, 0.65)
+	blocker.mouse_filter = Control.MOUSE_FILTER_STOP
+	_revive_overlay.add_child(blocker)
+
+	var panel := PanelContainer.new()
+	panel.position = Vector2(330, 175)
+	panel.size = Vector2(300, 180)
+	_revive_overlay.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 10)
+	panel.add_child(vbox)
+
+	var title := Label.new()
+	title.text = "Has caído"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 18)
+	vbox.add_child(title)
+
+	_revive_here_button = _modal_button("", func():
+		if game.inventory.consume("pluma"):
+			game._revive(false))
+	vbox.add_child(_revive_here_button)
+	vbox.add_child(_modal_button("Volver a Villa Roble", func(): game._revive(true)))
+
+func _create_window_overlay(pos: Vector2, win_size: Vector2, title_text: String, on_close: Callable) -> Control:
+	var overlay := Control.new()
+	overlay.size = Vector2(960, 540)
+	overlay.visible = false
+	overlay.add_to_group("ventanas")
+
+	var blocker := ColorRect.new()
+	blocker.size = Vector2(960, 540)
+	blocker.color = Color(0, 0, 0, 0.55)
+	blocker.mouse_filter = Control.MOUSE_FILTER_STOP
+	overlay.add_child(blocker)
+
+	var panel := PanelContainer.new()
+	panel.name = "Window"
+	panel.position = pos
+	panel.size = win_size
+	overlay.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.name = "VBox"
+	vbox.add_theme_constant_override("separation", 8)
+	panel.add_child(vbox)
+
+	var header := HBoxContainer.new()
+	vbox.add_child(header)
+
+	var title := Label.new()
+	title.text = title_text
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_font_size_override("font_size", 16)
+	header.add_child(title)
+
+	var close_btn := _modal_button("Cerrar", on_close)
+	close_btn.custom_minimum_size = Vector2(84, 44)
+	header.add_child(close_btn)
+	return overlay
+
+func _modal_button(text: String, action: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(110, 44)
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(action)
+	return b
 
 func _button(text: String, pos: Vector2, button_size: Vector2, font: int, action: Callable) -> Button:
 	var b := TouchButton.new()
@@ -31,12 +383,138 @@ func _button(text: String, pos: Vector2, button_size: Vector2, font: int, action
 	add_child(b)
 	return b
 
+func close_all_windows() -> void:
+	for w in get_tree().get_nodes_in_group("ventanas"):
+		if is_instance_valid(w):
+			w.hide()
+	get_tree().call_group("joysticks", "release")
+
+func _open_window(overlay: Control) -> void:
+	var should_show := not overlay.visible
+	close_all_windows()
+	overlay.visible = should_show
+
+func _open_missions() -> void:
+	_open_window(_missions_overlay)
+	if _missions_overlay.visible and game.quest_manager != null:
+		_missions_content.text = game.quest_manager.get_tracker_text()
+
+func _open_menu() -> void:
+	_open_window(_menu_overlay)
+
+func _toggle_inventory() -> void:
+	if inventory_ui != null:
+		inventory_ui.toggle_window()
+
+func _toggle_character() -> void:
+	if character_ui != null:
+		character_ui.toggle_window()
+
+func _use_quick_potion() -> void:
+	if game.inventory != null and game.player != null:
+		game.inventory.use_first("pocion", game.player)
+
 func _toggle_auto() -> void:
 	var combat = game.combat_manager
 	combat.auto_attack = not combat.auto_attack
 	auto_button.text = "Auto\nsí" if combat.auto_attack else "Auto\nno"
 
+func set_time(day_num: int, hour: int, minute: int) -> void:
+	if clock_label != null:
+		clock_label.text = "Día %d · %02d:%02d" % [day_num, hour, minute]
+
+func set_zone_name(zone_name: String) -> void:
+	if zone_label != null:
+		zone_label.text = "MINIMAPA\n● Tú\n" + zone_name
+
+func set_quest_text(text: String) -> void:
+	if quest_tracker_label != null:
+		quest_tracker_label.text = text
+
+func show_message(message: String, portrait: Texture2D = null) -> void:
+	if message_label == null or dialog_box == null:
+		return
+	message_label.text = message
+	var has_portrait := portrait != null
+	if dialogue_portrait != null:
+		dialogue_portrait.texture = portrait
+		dialogue_portrait.visible = has_portrait
+	message_label.position.x = 100.0 if has_portrait else 18.0
+	message_label.size = Vector2(346.0 if has_portrait else 428.0, 82.0)
+	dialog_box.show_box()
+
+func hide_message() -> void:
+	if dialog_box != null:
+		dialog_box.hide_box()
+
+func show_revive(feathers: int) -> void:
+	close_all_windows()
+	_revive_here_button.text = "Revivir aquí (plumas: %d)" % feathers
+	_revive_here_button.disabled = feathers == 0
+	_revive_overlay.visible = true
+
+func hide_revive() -> void:
+	if _revive_overlay != null:
+		_revive_overlay.visible = false
+
 func _process(_delta: float) -> void:
+	if game == null or progression == null:
+		return
+	_update_status_panel()
+	_update_target_panel()
+	_update_quick_potion()
+	_update_interact_button()
+	_update_skill_buttons()
+
+func _update_status_panel() -> void:
+	var p = game.player
+	if p == null:
+		return
+	var lvl: int = progression.level()
+	status_header.text = "Aventurero · %s Nv %d" % [progression.job, lvl]
+
+	hp_bar.max_value = maxf(1.0, float(p.max_health))
+	hp_bar.value = float(p.health)
+	hp_value_label.text = "PV %d/%d" % [p.health, p.max_health]
+
+	var max_mp := float(progression.max_mp())
+	mp_bar.max_value = maxf(1.0, max_mp)
+	mp_bar.value = float(progression.mp)
+	mp_value_label.text = "PM %d/%d" % [int(progression.mp), int(max_mp)]
+
+	var prev_exp := float(10 * lvl * (lvl - 1))
+	var next_exp := float(progression.next_level_experience())
+	exp_bar.max_value = maxf(1.0, next_exp - prev_exp)
+	exp_bar.value = clampf(float(game.experience) - prev_exp, 0.0, exp_bar.max_value)
+	exp_value_label.text = "EXP %d/%d" % [game.experience, int(next_exp)]
+
+	gold_label.text = "Oro: %d" % game.gold
+
+func _update_target_panel() -> void:
+	var t = game.combat_manager.current_target if game.combat_manager != null else null
+	if is_instance_valid(t):
+		target_panel.visible = true
+		target_name_label.text = "%s  (%d/%d)" % [t.enemy_name, t.health, t.max_health]
+		target_hp_bar.max_value = maxf(1.0, float(t.max_health))
+		target_hp_bar.value = float(t.health)
+	else:
+		target_panel.visible = false
+
+func _update_quick_potion() -> void:
+	if game.inventory == null or game.player == null:
+		return
+	var count: int = game.inventory.count("pocion")
+	potion_button.text = "Poción\n%d" % count
+	potion_button.disabled = count <= 0 or game.player.is_defeated or game.player.health >= game.player.max_health
+
+func _update_interact_button() -> void:
+	if not game.has_method("get_interact_context"):
+		return
+	var ctx: Dictionary = game.get_interact_context()
+	interact_button.text = str(ctx.get("label", "Interactuar"))
+	interact_button.disabled = not bool(ctx.get("enabled", false))
+
+func _update_skill_buttons() -> void:
 	for i in skill_buttons.size():
 		var s: Dictionary = progression.skill(i)
 		var b := skill_buttons[i]
