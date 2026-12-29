@@ -14,6 +14,7 @@ const ITEMS := {
 	"pocion": {"n": "Poción menor", "cat": "Consumibles", "heal": 30},
 	"pluma": {"n": "Pluma de resurrección", "cat": "Consumibles"},
 	"gel": {"n": "Gel", "cat": "Materiales"},
+	"hierba": {"n": "Hierba silvestre", "cat": "Materiales"},
 }
 
 var capacity := 30  # ampliable
@@ -65,6 +66,27 @@ func consume(id: String) -> bool:
 			claim_pending()
 			changed.emit()
 			return true
+	return false
+
+func use_item(index: int, player: Node) -> bool:
+	if index < 0 or index >= bag.size() or player == null:
+		return false
+	var d: Dictionary = ITEMS[bag[index].id]
+	if not d.has("heal"):
+		return false
+	if player.is_defeated or player.health >= player.max_health:
+		return false
+	player.health = mini(player.max_health, player.health + int(d.heal))
+	player.health_changed.emit(player.health, player.max_health)
+	take(index)
+	claim_pending()
+	changed.emit()
+	return true
+
+func use_first(id: String, player: Node) -> bool:
+	for index in bag.size():
+		if bag[index].id == id:
+			return use_item(index, player)
 	return false
 
 func slot_for(id: String) -> String:

@@ -10,6 +10,7 @@ var _knob := Vector2.ZERO
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	add_to_group("joysticks")
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
@@ -36,7 +37,7 @@ func _inside(point: Vector2) -> bool:
 	if not is_visible_in_tree() or not get_global_rect().has_point(point):
 		return false
 	for w in get_tree().get_nodes_in_group("ventanas"):
-		if w.visible and w.get_global_rect().has_point(point):
+		if w.visible:
 			return false
 	return true
 

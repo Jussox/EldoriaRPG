@@ -1,31 +1,47 @@
 extends CanvasLayer
-# Interfaz provisional, pensada para tocar con el dedo.
+# Ventana de mochila en capa superior, con fondo bloqueador y cierre arriba a la derecha.
 
 const TABS := ["Todo", "Armas", "Armaduras", "Consumibles", "Materiales"]
 var inv: Node
 var player: Node
+var overlay: Control
 var panel: PanelContainer
 var list: VBoxContainer
 var tab := "Todo"
 
 func _ready() -> void:
-	layer = 5
-	var open := _button("Mochila", _toggle)
-	open.position = Vector2(746, 122)
-	add_child(open)
+	layer = 10
+	overlay = Control.new()
+	overlay.size = Vector2(960, 540)
+	overlay.visible = false
+	overlay.add_to_group("ventanas")
+	add_child(overlay)
+
+	var blocker := ColorRect.new()
+	blocker.size = Vector2(960, 540)
+	blocker.color = Color(0, 0, 0, 0.55)
+	blocker.mouse_filter = Control.MOUSE_FILTER_STOP
+	overlay.add_child(blocker)
+
 	panel = PanelContainer.new()
 	panel.position = Vector2(180, 50)
-	panel.custom_minimum_size = Vector2(600, 410)
-	panel.visible = false
-	panel.add_to_group("ventanas")
-	add_child(panel)
+	panel.size = Vector2(600, 440)
+	overlay.add_child(panel)
+
 	var box := VBoxContainer.new()
 	panel.add_child(box)
+
+	var header := HBoxContainer.new()
+	box.add_child(header)
 	var tabs := HBoxContainer.new()
-	box.add_child(tabs)
+	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(tabs)
 	for t in TABS:
 		tabs.add_child(_button(t, func(): tab = t; refresh()))
-	tabs.add_child(_button("Cerrar", func(): panel.hide()))
+	var close_btn := _button("Cerrar", func(): overlay.hide())
+	close_btn.custom_minimum_size = Vector2(84, 44)
+	header.add_child(close_btn)
+
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(scroll)
@@ -34,11 +50,13 @@ func _ready() -> void:
 	scroll.add_child(list)
 	inv.changed.connect(refresh)
 
-func _toggle() -> void:
-	var show_it := not panel.visible
+func toggle_window() -> void:
+	var show_it := not overlay.visible
 	for w in get_tree().get_nodes_in_group("ventanas"):
 		w.hide()
-	panel.visible = show_it
+	if show_it:
+		get_tree().call_group("joysticks", "release")
+	overlay.visible = show_it
 	refresh()
 
 func _button(text: String, action: Callable) -> Button:
@@ -63,6 +81,8 @@ func _label(text: String) -> void:
 	list.add_child(l)
 
 func refresh() -> void:
+	if not overlay.visible:
+		return
 	for c in list.get_children():
 		c.queue_free()
 	_label("Casillas %d/%d · Pendientes %d" % [inv.bag.size(), inv.capacity, inv.pending.size()])
@@ -80,15 +100,6 @@ func refresh() -> void:
 				text += "  (ahora: %s)" % _stats(old)
 			list.add_child(_button("Equipar " + text, func(): inv.equip(i)))
 		elif d.has("heal"):
-			list.add_child(_button("Usar " + text, func(): _use(i, d.heal)))
+			list.add_child(_button("Usar " + text, func(): inv.use_item(i, player)))
 		else:
 			_label(text)
-
-func _use(index: int, heal: int) -> void:
-	if player.is_defeated or player.health >= player.max_health:
-		return
-	player.health = mini(player.max_health, player.health + heal)
-	player.health_changed.emit(player.health, player.max_health)
-	inv.take(index)
-	inv.claim_pending()
-	inv.changed.emit()
