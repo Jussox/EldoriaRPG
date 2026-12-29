@@ -36,6 +36,10 @@ var clock_label: Label
 var dialog_box: Control
 var dialogue_portrait: TextureRect
 var message_label: Label
+var _dialog_pages: Array[String] = []
+var _dialog_page_index: int = 0
+var _dialog_portrait_tex: Texture2D = null
+var _dialog_page_timer: float = 0.0
 
 var _modal_layer: CanvasLayer
 var _missions_overlay: Control
@@ -237,12 +241,12 @@ func _build_top_buttons() -> void:
 
 func _build_dialog_box() -> void:
 	dialog_box = DialogBox.new()
-	dialog_box.position = _hud_pos(Vector2(196, 416))
-	dialog_box.size = Vector2(464, 110)
+	dialog_box.position = _hud_pos(Vector2(196, 396))
+	dialog_box.size = Vector2(464, 130)
 	add_child(dialog_box)
 
 	dialogue_portrait = TextureRect.new()
-	dialogue_portrait.position = Vector2(14, 17)
+	dialogue_portrait.position = Vector2(14, 14)
 	dialogue_portrait.size = Vector2(76, 76)
 	dialogue_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	dialogue_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -250,11 +254,12 @@ func _build_dialog_box() -> void:
 	dialog_box.add_child(dialogue_portrait)
 
 	message_label = Label.new()
-	message_label.position = Vector2(18, 14)
-	message_label.size = Vector2(428, 82)
+	message_label.position = Vector2(20, 14)
+	message_label.size = Vector2(424, 102)
 	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	message_label.clip_text = true
 	message_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	message_label.add_theme_font_size_override("font_size", 15)
+	message_label.add_theme_font_size_override("font_size", 14)
 	message_label.add_theme_color_override("font_color", Color("#fff5d9"))
 	dialog_box.add_child(message_label)
 
@@ -458,16 +463,71 @@ func set_quest_text(text: String) -> void:
 func show_message(message: String, portrait: Texture2D = null) -> void:
 	if message_label == null or dialog_box == null:
 		return
-	message_label.text = message
+	_dialog_portrait_tex = portrait
 	var has_portrait := portrait != null
 	if dialogue_portrait != null:
 		dialogue_portrait.texture = portrait
 		dialogue_portrait.visible = has_portrait
-	message_label.position.x = 100.0 if has_portrait else 18.0
-	message_label.size = Vector2(346.0 if has_portrait else 428.0, 82.0)
+	if has_portrait:
+		message_label.position = Vector2(104, 14)
+		message_label.size = Vector2(346, 102)
+	else:
+		message_label.position = Vector2(20, 14)
+		message_label.size = Vector2(424, 102)
+
+	_dialog_pages = _paginate_text(message, message_label.size.x, message_label.size.y)
+	_dialog_page_index = 0
+	_dialog_page_timer = 5.0
+	_show_current_page()
 	dialog_box.show_box()
 
+func _show_current_page() -> void:
+	if _dialog_pages.is_empty():
+		message_label.text = ""
+		return
+	message_label.text = _dialog_pages[_dialog_page_index]
+
+func _paginate_text(text: String, max_width: float, max_height: float) -> Array[String]:
+	var font := message_label.get_theme_font("font")
+	if font == null:
+		font = ThemeDB.fallback_font
+	var font_size := 14
+	var line_height := font.get_height(font_size)
+	var max_lines := maxi(1, int(max_height / line_height))
+
+	var paragraphs := text.split("\n")
+	var all_lines: Array[String] = []
+	for p in paragraphs:
+		if p.is_empty():
+			all_lines.append("")
+			continue
+		var words := p.split(" ")
+		var current_line := ""
+		for w in words:
+			var candidate := w if current_line.is_empty() else current_line + " " + w
+			var width := font.get_string_size(candidate, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+			if width <= max_width or current_line.is_empty():
+				current_line = candidate
+			else:
+				all_lines.append(current_line)
+				current_line = w
+		if not current_line.is_empty():
+			all_lines.append(current_line)
+
+	var pages: Array[String] = []
+	var page_lines: Array[String] = []
+	for line in all_lines:
+		page_lines.append(line)
+		if page_lines.size() >= max_lines:
+			pages.append("\n".join(page_lines))
+			page_lines.clear()
+	if not page_lines.is_empty():
+		pages.append("\n".join(page_lines))
+	return pages
+
 func hide_message() -> void:
+	_dialog_pages.clear()
+	_dialog_page_index = 0
 	if dialog_box != null:
 		dialog_box.hide_box()
 
@@ -481,7 +541,16 @@ func hide_revive() -> void:
 	if _revive_overlay != null:
 		_revive_overlay.visible = false
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if _dialog_pages.size() > 1 and dialog_box != null and dialog_box.visible:
+		_dialog_page_timer -= delta
+		if _dialog_page_timer <= 0.0:
+			if _dialog_page_index + 1 < _dialog_pages.size():
+				_dialog_page_index += 1
+				_dialog_page_timer = 5.0
+				_show_current_page()
+			else:
+				hide_message()
 	if game == null or progression == null:
 		return
 	_update_status_panel()
