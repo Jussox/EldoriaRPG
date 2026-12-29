@@ -52,9 +52,12 @@ jobs:
       - name: Export Godot project
         uses: firebelley/godot-export@v8.0.0
         with:
-          godot_version: 4.3.0
-          export_templates: true
-          presets: Android Debug
+          godot_executable_download_url: "https://downloads.godotengine.org/?flavor=stable&platform=linux.64&slug=linux.x86_64.zip&version=4.8"
+          godot_export_templates_download_url: "https://downloads.godotengine.org/?flavor=stable&platform=templates&slug=export_templates.tpz&version=4.8"
+          relative_project_path: "./"
+          presets_to_export: "Android Debug"
+          use_preset_export_path: true
+          export_debug: true
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
