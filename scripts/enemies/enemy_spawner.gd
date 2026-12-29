@@ -85,6 +85,10 @@ func spawn_enemies() -> void:
 		enemy.gold_reward = int(data.get("gold", 2))
 		enemy.is_elite = bool(data.get("is_elite", false))
 		enemy.is_boss = bool(data.get("is_boss", false))
+		enemy.capturable = bool(data.get("capturable", false))
+		enemy.pet_species = str(data.get("pet_species", ""))
+		var p_drop = data.get("pet_drop", {})
+		enemy.pet_drop = p_drop if p_drop is Dictionary else {}
 		enemy.weaknesses = data.get("weaknesses", [])
 		enemy.resistances = data.get("resistances", [])
 		enemy.loot_table = data.get("loot", [])

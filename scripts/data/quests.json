@@ -29,7 +29,7 @@
 		"hidden": false,
 		"description": "Lía vio a un Conejo salvaje merodeando cerca del bosque que asustó a su mascota. Ahuyenta a 1 Conejo salvaje en el Bosque Susurrante.",
 		"objective": {"type": "kill", "target": "Conejo salvaje", "required": 1},
-		"rewards": {"exp": 20, "gold": 12, "friendship": 10, "reputation": 10, "items": [{"id": "pocion", "q": 1}]},
+		"rewards": {"exp": 20, "gold": 12, "friendship": 10, "reputation": 10, "pet": "lobo", "items": [{"id": "pocion", "q": 1}]},
 		"dialogues": {
 			"offer": "¿Has visto a mi pequeña mascota? Un conejo salvaje la asustó hacia el bosque. ¿Podrías ahuyentarlo?",
 			"active": "El conejo salvaje suele andar por el noreste del Bosque Susurrante.",

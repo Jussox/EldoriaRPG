@@ -6,6 +6,7 @@ signal message_hidden
 signal save_requested
 signal clues_changed
 signal quest_rewarded(exp_reward: int, gold_reward: int)
+signal pet_rewarded(species_id: String)
 signal sleep_requested
 signal class_master_requested
 signal station_requested(prof_id: String)
@@ -292,6 +293,9 @@ func _complete_npc_quest(qid: String, npc_id: String, npc_name: String, day: int
 	var exp_rw := int(rw.get("exp", 0))
 	var gold_rw := int(rw.get("gold", 0))
 	quest_rewarded.emit(exp_rw, gold_rw)
+	var pet_rw := str(rw.get("pet", ""))
+	if not pet_rw.is_empty():
+		pet_rewarded.emit(pet_rw)
 	var d: Dictionary = _quest_manager.get_def(qid)
 	var msg := str(d.get("dialogues", {}).get("complete", "¡Misión completada!"))
 	show_npc_message(npc_id, npc_name, "%s (+%d EXP, +%d oro)" % [msg, exp_rw, gold_rw])

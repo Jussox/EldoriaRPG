@@ -34,6 +34,9 @@ var wander_timer := 0.0
 
 var is_elite: bool = false
 var is_boss: bool = false
+var capturable: bool = false
+var pet_species: String = ""
+var pet_drop: Dictionary = {}
 var _dead: bool = false
 var weaknesses: Array = []
 var resistances: Array = []
@@ -170,6 +173,9 @@ func status_text() -> String:
 	if telegraph_timer > 0.0:
 		parts.append("¡GOLPE FUERTE!")
 	return " · ".join(parts)
+
+func can_capture() -> bool:
+	return capturable and not is_boss and not _dead and health > 0 and float(health) <= float(max_health) * 0.35
 
 func display_tag() -> String:
 	if is_boss:

@@ -12,6 +12,7 @@ var inventory_ui: Node
 var character_ui: Node
 var quests_ui: Node
 var professions_ui: Node
+var pets_ui: Node
 
 var stick: Control
 var skill_buttons: Array[Button] = []
@@ -32,6 +33,7 @@ var quest_tracker_label: Label
 var target_panel: PanelContainer
 var target_name_label: Label
 var target_hp_bar: ProgressBar
+var capture_button: Button
 var zone_label: Label
 var clock_label: Label
 
@@ -196,6 +198,9 @@ func _build_target_panel() -> void:
 	target_hp_bar.add_theme_stylebox_override("fill", fill)
 	vbox.add_child(target_hp_bar)
 
+	capture_button = _button("Capturar", _hud_pos(Vector2(420, 58)), Vector2(120, 34), 12, _on_capture_pressed)
+	capture_button.visible = false
+
 func _build_minimap_and_clock() -> void:
 	var minimap_panel := ColorRect.new()
 	minimap_panel.position = _hud_pos(Vector2(790, 14))
@@ -300,7 +305,11 @@ func _build_modals() -> void:
 		_menu_overlay.hide()
 		if professions_ui != null:
 			professions_ui.open_overview()))
-	for item in ["Mapa (Próximamente)", "Mascotas (Próximamente)", "Configuración (Próximamente)"]:
+	menu_vbox.add_child(_modal_button("Mascotas", func():
+		_menu_overlay.hide()
+		if pets_ui != null:
+			pets_ui.open_window()))
+	for item in ["Mapa (Próximamente)", "Configuración (Próximamente)"]:
 		var btn := _modal_button(item, func(): pass)
 		btn.disabled = true
 		menu_vbox.add_child(btn)
@@ -613,6 +622,10 @@ func _update_status_panel() -> void:
 	if not p_status.is_empty():
 		gold_label.text += " · " + p_status
 
+func _on_capture_pressed() -> void:
+	if game != null and game.has_method("try_capture_target"):
+		game.try_capture_target()
+
 func _update_target_panel() -> void:
 	var t = game.combat_manager.current_target if game.combat_manager != null else null
 	if is_instance_valid(t):
@@ -627,8 +640,10 @@ func _update_target_panel() -> void:
 		target_name_label.text = "%s (%d/%d)" % [name_text, t.health, t.max_health]
 		target_hp_bar.max_value = maxf(1.0, float(t.max_health))
 		target_hp_bar.value = float(t.health)
+		capture_button.visible = t.has_method("can_capture") and t.can_capture()
 	else:
 		target_panel.visible = false
+		capture_button.visible = false
 
 func _update_quick_potion() -> void:
 	if game.inventory == null or game.player == null:

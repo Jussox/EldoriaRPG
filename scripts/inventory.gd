@@ -37,6 +37,7 @@ const ITEMS := {
 	"pluma": {"n": "Pluma de resurrección", "cat": "Consumibles", "price": 15},
 	"hoz": {"n": "Hoz de recolector", "cat": "Especiales", "price": 10},
 	"pico": {"n": "Pico de minero", "cat": "Especiales", "price": 10},
+	"huevo_dragon": {"n": "Huevo de dragón pequeño", "cat": "Especiales", "egg_species": "dragon_pequeno", "price": 30},
 	"gel": {"n": "Gel", "cat": "Materiales", "price": 2},
 	"hierba": {"n": "Hierba silvestre", "cat": "Materiales", "price": 2},
 	"mineral_hierro": {"n": "Mineral de hierro", "cat": "Materiales", "price": 3},

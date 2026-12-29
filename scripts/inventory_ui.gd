@@ -394,6 +394,10 @@ func _refresh_detail() -> void:
 		var use_btn := _button("Usar", func(): inv.use_item(_selected_index, player), Vector2(0, 40), HORIZONTAL_ALIGNMENT_CENTER)
 		use_btn.disabled = player == null or player.is_defeated or player.health >= player.max_health
 		actions_box.add_child(use_btn)
+	elif d.has("egg_species") and game != null and game.has_method("hatch_egg_item"):
+		actions_box.add_child(_button("Eclosionar huevo", func():
+			game.hatch_egg_item(id)
+			refresh(), Vector2(0, 40), HORIZONTAL_ALIGNMENT_CENTER))
 
 	var sellable: bool = inv.can_sell(id)
 	var sell_text := "Vender (%d oro)" % inv.sell_price(id) if sellable else "No vendible"

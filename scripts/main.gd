@@ -13,6 +13,8 @@ const CLASS_MASTER_UI = preload("res://scripts/ui/class_master_ui.gd")
 const QUESTS_UI = preload("res://scripts/ui/quests_ui.gd")
 const PROFESSIONS_MANAGER_SCRIPT = preload("res://scripts/progression/profession_manager.gd")
 const PROFESSIONS_UI = preload("res://scripts/ui/professions_ui.gd")
+const PET_MANAGER_SCRIPT = preload("res://scripts/pets/pet_manager.gd")
+const PETS_UI = preload("res://scripts/ui/pets_ui.gd")
 const DAY_NIGHT_SCRIPT = preload("res://scripts/world/day_night.gd")
 const NPC_MANAGER_SCRIPT = preload("res://scripts/npcs/npc_manager.gd")
 const ENEMY_SPAWNER_SCRIPT = preload("res://scripts/enemies/enemy_spawner.gd")
@@ -43,6 +45,7 @@ var enemies: Array[Node2D]:
 		return enemy_spawner.enemies
 var quest_manager: Node
 var profession_manager: Node
+var pet_manager: Node
 var combat_manager: Node
 var experience: int = 0
 var gold: int = 0
@@ -91,6 +94,8 @@ func _start_game(save_data: Dictionary, new_character: Dictionary) -> void:
 	quest_manager.quest_updated.connect(_refresh_quest_tracker)
 	profession_manager = PROFESSIONS_MANAGER_SCRIPT.new()
 	add_child(profession_manager)
+	pet_manager = PET_MANAGER_SCRIPT.new()
+	add_child(pet_manager)
 	day_night = DAY_NIGHT_SCRIPT.new()
 	add_child(day_night)
 	combat_manager = COMBAT_MANAGER_SCRIPT.new()
@@ -121,6 +126,12 @@ func _start_game(save_data: Dictionary, new_character: Dictionary) -> void:
 	interaction_manager.quest_rewarded.connect(func(exp_reward: int, gold_reward: int):
 		experience += exp_reward
 		gold += gold_reward)
+	interaction_manager.pet_rewarded.connect(func(species_id: String):
+		if pet_manager != null:
+			var p: Dictionary = pet_manager.add_pet(species_id, "mision")
+			if not p.is_empty():
+				var sp_name := str(pet_manager.get_species(species_id).get("name", species_id))
+				_show_message("¡Obtuviste una mascota: %s!" % sp_name))
 
 	if not new_character.is_empty():
 		character_data = _merge_character(new_character)
@@ -129,6 +140,8 @@ func _start_game(save_data: Dictionary, new_character: Dictionary) -> void:
 	quest_manager.inventory = inventory
 	quest_manager.from_data(save_data)
 	profession_manager.from_data(save_data)
+	pet_manager.setup(self, player, combat_manager)
+	pet_manager.from_data(save_data)
 	interaction_manager.inventory = inventory
 	interaction_manager.progression = progression
 	interaction_manager.profession_manager = profession_manager
@@ -142,6 +155,7 @@ func _start_game(save_data: Dictionary, new_character: Dictionary) -> void:
 	interaction_manager.message_requested.connect(hud.show_message)
 	interaction_manager.message_hidden.connect(hud.hide_message)
 	zone_manager.zone_changed.connect(hud.set_zone_name)
+	zone_manager.zone_changed.connect(func(_z): pet_manager.on_zone_changed())
 	day_night.time_changed.connect(hud.set_time)
 	zone_manager.apply_zone_state()
 	_refresh_quest_tracker()
@@ -232,7 +246,40 @@ func _on_rewards_gained(exp_reward: int, gold_reward: int) -> void:
 func _on_enemy_quest_killed(enemy: EldoriaEnemy) -> void:
 	if quest_manager != null:
 		quest_manager.on_enemy_killed(enemy.enemy_name, enemy.family)
+	if pet_manager != null:
+		if pet_manager.grant_active_exp(enemy.experience_reward):
+			var ap: Dictionary = pet_manager.get_active_pet()
+			var sp_name := str(pet_manager.get_species(str(ap.get("species", ""))).get("name", "Mascota"))
+			_show_message("¡Tu mascota %s subió al nivel %d!" % [sp_name, int(ap.get("level", 1))])
+		if not enemy.pet_drop.is_empty():
+			var drop_sp := str(enemy.pet_drop.get("species", ""))
+			var drop_ch := float(enemy.pet_drop.get("chance", 0.0))
+			if not drop_sp.is_empty() and randf() <= drop_ch:
+				var added: Dictionary = pet_manager.add_pet(drop_sp, "jefe")
+				if not added.is_empty():
+					var boss_pet_name := str(pet_manager.get_species(drop_sp).get("name", drop_sp))
+					_show_message("¡El jefe soltó una mascota: %s!" % boss_pet_name)
+	_save_game()
+
+func try_capture_target() -> void:
+	if pet_manager == null or combat_manager == null:
+		return
+	var res: Dictionary = pet_manager.try_capture(combat_manager.current_target)
+	if bool(res.get("ok", false)):
 		_save_game()
+		_show_message("¡Capturaste un %s!" % str(res.get("name", "Slime")))
+	else:
+		_show_message(str(res.get("reason", "No se pudo capturar.")))
+
+func hatch_egg_item(item_id: String) -> void:
+	if pet_manager == null or inventory == null:
+		return
+	var res: Dictionary = pet_manager.hatch_egg(item_id, inventory)
+	if bool(res.get("ok", false)):
+		_save_game()
+		_show_message("¡Del huevo nació un %s!" % str(res.get("name", "Dragón pequeño")))
+	else:
+		_show_message(str(res.get("reason", "No se pudo eclosionar.")))
 
 func _on_player_health_changed(_current: int, _maximum: int) -> void:
 	pass
@@ -317,6 +364,7 @@ func _save_game() -> void:
 		},
 		"quests": quest_manager.to_data() if quest_manager != null else {},
 		"professions": profession_manager.to_data() if profession_manager != null else {},
+		"pets": pet_manager.to_data() if pet_manager != null else {},
 		"clues_found": quest_manager.clues_found if quest_manager != null else 0,
 		"clue_found": interaction_manager.clue_found if interaction_manager != null else [false, false, false],
 		"in_forest": zone_manager.in_forest if zone_manager != null else false,
@@ -377,6 +425,11 @@ func _setup_hud() -> void:
 	professions_ui.game = self
 	add_child(professions_ui)
 	interaction_manager.station_requested.connect(professions_ui.open_station)
+	var pets_ui := PETS_UI.new()
+	pets_ui.pet_manager = pet_manager
+	pets_ui.inventory = inventory
+	pets_ui.game = self
+	add_child(pets_ui)
 	hud = HUD.new()
 	hud.game = self
 	hud.progression = progression
@@ -384,4 +437,5 @@ func _setup_hud() -> void:
 	hud.character_ui = character
 	hud.quests_ui = quests_ui
 	hud.professions_ui = professions_ui
+	hud.pets_ui = pets_ui
 	add_child(hud)
