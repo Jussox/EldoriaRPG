@@ -10,6 +10,7 @@ var game: Node
 var progression: Node
 var inventory_ui: Node
 var character_ui: Node
+var quests_ui: Node
 
 var stick: Control
 var skill_buttons: Array[Button] = []
@@ -36,14 +37,13 @@ var clock_label: Label
 var dialog_box: Control
 var dialogue_portrait: TextureRect
 var message_label: Label
+var _dialog_choices_box: HBoxContainer
 var _dialog_pages: Array[String] = []
 var _dialog_page_index: int = 0
 var _dialog_portrait_tex: Texture2D = null
 var _dialog_page_timer: float = 0.0
 
 var _modal_layer: CanvasLayer
-var _missions_overlay: Control
-var _missions_content: Label
 var _menu_overlay: Control
 var _revive_layer: CanvasLayer
 var _revive_overlay: Control
@@ -263,6 +263,13 @@ func _build_dialog_box() -> void:
 	message_label.add_theme_color_override("font_color", Color("#fff5d9"))
 	dialog_box.add_child(message_label)
 
+	_dialog_choices_box = HBoxContainer.new()
+	_dialog_choices_box.position = _hud_pos(Vector2(196, 348))
+	_dialog_choices_box.size = Vector2(464, 42)
+	_dialog_choices_box.add_theme_constant_override("separation", 8)
+	_dialog_choices_box.visible = false
+	add_child(_dialog_choices_box)
+
 func _build_controls() -> void:
 	stick = Joystick.new()
 	stick.position = _hud_pos(Vector2(24, 356))
@@ -280,14 +287,6 @@ func _build_modals() -> void:
 	_modal_layer = CanvasLayer.new()
 	_modal_layer.layer = 10
 	add_child(_modal_layer)
-
-	# Ventana de Misiones
-	_missions_overlay = _create_window_overlay(Vector2(230, 70), Vector2(500, 380), "Misiones", func(): _missions_overlay.hide())
-	_missions_content = Label.new()
-	_missions_content.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_missions_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_missions_overlay.get_node("Window/VBox").add_child(_missions_content)
-	_modal_layer.add_child(_missions_overlay)
 
 	# Ventana de Menú
 	_menu_overlay = _create_window_overlay(Vector2(300, 90), Vector2(360, 350), "Menú", func(): _menu_overlay.hide())
@@ -424,9 +423,8 @@ func _open_window(overlay: Control) -> void:
 	overlay.visible = should_show
 
 func _open_missions() -> void:
-	_open_window(_missions_overlay)
-	if _missions_overlay.visible and game.quest_manager != null:
-		_missions_content.text = game.quest_manager.get_tracker_text()
+	if quests_ui != null:
+		quests_ui.toggle_window()
 
 func _open_menu() -> void:
 	_open_window(_menu_overlay)
@@ -460,9 +458,10 @@ func set_quest_text(text: String) -> void:
 	if quest_tracker_label != null:
 		quest_tracker_label.text = text
 
-func show_message(message: String, portrait: Texture2D = null) -> void:
+func show_message(message: String, portrait: Texture2D = null, choices: Array = []) -> void:
 	if message_label == null or dialog_box == null:
 		return
+	_clear_dialog_choices()
 	_dialog_portrait_tex = portrait
 	var has_portrait := portrait != null
 	if dialogue_portrait != null:
@@ -480,6 +479,27 @@ func show_message(message: String, portrait: Texture2D = null) -> void:
 	_dialog_page_timer = 5.0
 	_show_current_page()
 	dialog_box.show_box()
+
+	if not choices.is_empty() and _dialog_choices_box != null:
+		for c in choices:
+			if c is Dictionary:
+				var lbl := str(c.get("label", ""))
+				var act: Callable = c.get("action", Callable())
+				var btn := _modal_button(lbl, func():
+					_clear_dialog_choices()
+					if act.is_valid():
+						act.call())
+				btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				btn.add_theme_font_size_override("font_size", 12)
+				_dialog_choices_box.add_child(btn)
+		_dialog_choices_box.visible = true
+
+func _clear_dialog_choices() -> void:
+	if _dialog_choices_box == null:
+		return
+	for ch in _dialog_choices_box.get_children():
+		ch.queue_free()
+	_dialog_choices_box.visible = false
 
 func _show_current_page() -> void:
 	if _dialog_pages.is_empty():
@@ -528,6 +548,7 @@ func _paginate_text(text: String, max_width: float, max_height: float) -> Array[
 func hide_message() -> void:
 	_dialog_pages.clear()
 	_dialog_page_index = 0
+	_clear_dialog_choices()
 	if dialog_box != null:
 		dialog_box.hide_box()
 

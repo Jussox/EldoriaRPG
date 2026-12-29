@@ -1,7 +1,7 @@
 extends Node
-# Interacciones con NPC, misión de Alden, pistas del bosque, hierbas y mensajes de diálogo.
+# Interacciones con NPC, misiones desde datos, pistas del bosque, hierbas y diálogos con opciones.
 
-signal message_requested(message: String, portrait: Texture2D)
+signal message_requested(message: String, portrait: Texture2D, choices: Array)
 signal message_hidden
 signal save_requested
 signal clues_changed
@@ -22,6 +22,7 @@ var herb_cooldowns: Array[float] = [0.0, 0.0, 0.0]
 var message_timer: float = 0.0
 var inventory: Node
 var progression: Node
+var day_night: Node
 
 var _player: CharacterBody2D
 var _npc_manager: Node
@@ -65,12 +66,10 @@ func interact() -> void:
 		if nearest_npc.has_method("face_player"):
 			nearest_npc.face_player(_player.global_position)
 		var nid := str(nearest_npc.get("npc_id"))
-		if nid == "alden":
-			_interact_with_alden()
-		elif nid == "maestro_clases":
+		if nid == "maestro_clases":
 			_interact_with_class_master()
 		else:
-			show_npc_message(nid, str(nearest_npc.get("display_name")), str(nearest_npc.get("dialogue")))
+			_interact_with_npc(nid, str(nearest_npc.get("display_name")), str(nearest_npc.get("dialogue")))
 	elif _try_investigation_clue(p):
 		pass
 	elif _nearest_herb_spot(p) != -1:
@@ -108,18 +107,18 @@ func get_context() -> Dictionary:
 		return {"enabled": true, "label": "Examinar"}
 	return {"enabled": false, "label": "Interactuar"}
 
-func show_message(message: String, portrait: Texture2D = null) -> void:
+func show_message(message: String, portrait: Texture2D = null, choices: Array = []) -> void:
 	if _npc_manager != null:
 		_npc_manager.reset_facing()
-	message_requested.emit(message, portrait)
-	message_timer = 5.0
+	message_requested.emit(message, portrait, choices)
+	message_timer = 15.0 if not choices.is_empty() else 5.0
 
-func show_npc_message(npc_id: String, npc_name: String, message: String) -> void:
+func show_npc_message(npc_id: String, npc_name: String, message: String, choices: Array = []) -> void:
 	# A generic message closes the previous speaker before opening this dialogue.
 	_npc_manager.reset_facing()
 	var portrait_path := "res://assets/characters/npcs/%s/portrait_256.png" % npc_id.to_lower()
 	var portrait := load(portrait_path) as Texture2D
-	show_message("%s: «%s»" % [npc_name, message], portrait)
+	show_message("%s: «%s»" % [npc_name, message], portrait, choices)
 	# show_message resets any previous speaker, so assign the current one afterwards.
 	_npc_manager.focus_speaker(npc_id, _player.global_position)
 
@@ -140,20 +139,75 @@ func _interact_with_class_master() -> void:
 		return
 	class_master_requested.emit()
 
-func _interact_with_alden() -> void:
-	if _quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.NOT_STARTED:
-		_quest_manager.start_forest_investigation()
-		show_npc_message("alden", "Alden", "Algo está asustando a los animales. Busca tres rastros extraños en el bosque, cruzando el puente del este y vuelve a contarme qué encontraste.")
-		save_requested.emit()
-	elif _quest_manager.can_complete():
-		if _quest_manager.complete_forest_investigation():
-			quest_rewarded.emit(_quest_manager.experience_reward, _quest_manager.gold_reward)
-			show_npc_message("alden", "Alden", "Esto confirma mis sospechas. Gracias por ayudar al pueblo. Misión completada: +50 EXP, +25 oro.")
-			save_requested.emit()
-	elif _quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
-		show_npc_message("alden", "Alden", "Busca tres rastros extraños en el bosque, cruzando el puente del este. Después vuelve conmigo.")
-	else:
-		show_npc_message("alden", "Alden", "El pueblo te agradece tu ayuda. Mantente alerta, viajero.")
+func _interact_with_npc(npc_id: String, npc_name: String, default_dialogue: String) -> void:
+	if _quest_manager == null:
+		show_npc_message(npc_id, npc_name, default_dialogue)
+		return
+	var lvl: int = progression.level() if progression != null else 1
+	var day: int = day_night.day_number if day_night != null else 1
+	var qinfo: Dictionary = _quest_manager.get_npc_quests(npc_id, lvl, day)
+
+	if not qinfo["ready"].is_empty():
+		var qid := str(qinfo["ready"][0])
+		var d: Dictionary = _quest_manager.get_def(qid)
+		var dlg := str(d.get("dialogues", {}).get("ready", "¡Buen trabajo!"))
+		show_npc_message(npc_id, npc_name, dlg, [
+			{"label": "Entregar misión", "action": func(): _complete_npc_quest(qid, npc_id, npc_name, day)},
+			{"label": "Más tarde", "action": func(): show_npc_message(npc_id, npc_name, "Vuelve cuando quieras entregar la misión.")},
+		])
+		return
+
+	if not qinfo["available"].is_empty():
+		var qid := str(qinfo["available"][0])
+		var d: Dictionary = _quest_manager.get_def(qid)
+		var dlg := str(d.get("dialogues", {}).get("offer", default_dialogue))
+		show_npc_message(npc_id, npc_name, dlg, [
+			{"label": "Aceptar misión", "action": func():
+				if _quest_manager.accept_quest(qid, lvl, day):
+					save_requested.emit()
+					show_npc_message(npc_id, npc_name, "Misión aceptada: %s." % str(d.get("title", qid)))},
+			{"label": "Ahora no", "action": func(): show_npc_message(npc_id, npc_name, "Cuando estés listo, habla conmigo.")},
+		])
+		return
+
+	if not qinfo["hidden"].is_empty():
+		var qid := str(qinfo["hidden"][0])
+		var d: Dictionary = _quest_manager.get_def(qid)
+		var dlg := str(d.get("dialogues", {}).get("offer", default_dialogue))
+		show_npc_message(npc_id, npc_name, default_dialogue, [
+			{"label": "Preguntar por el pasado", "action": func():
+				_quest_manager.discover_hidden(qid)
+				show_npc_message(npc_id, npc_name, dlg, [
+					{"label": "Aceptar misión oculta", "action": func():
+						if _quest_manager.accept_quest(qid, lvl, day):
+							save_requested.emit()
+							show_npc_message(npc_id, npc_name, "Misión aceptada: %s." % str(d.get("title", qid)))},
+					{"label": "Quizá luego", "action": func(): show_npc_message(npc_id, npc_name, "Aquí estaré, joven.")},
+				])},
+			{"label": "Despedirse", "action": func(): show_npc_message(npc_id, npc_name, "Cuídate en el camino.")},
+		])
+		return
+
+	if not qinfo["active"].is_empty():
+		var qid := str(qinfo["active"][0])
+		var d: Dictionary = _quest_manager.get_def(qid)
+		var dlg := str(d.get("dialogues", {}).get("active", default_dialogue))
+		show_npc_message(npc_id, npc_name, dlg)
+		return
+
+	show_npc_message(npc_id, npc_name, default_dialogue)
+
+func _complete_npc_quest(qid: String, npc_id: String, npc_name: String, day: int) -> void:
+	var rw: Dictionary = _quest_manager.complete_quest(qid, day)
+	if rw.is_empty():
+		return
+	var exp_rw := int(rw.get("exp", 0))
+	var gold_rw := int(rw.get("gold", 0))
+	quest_rewarded.emit(exp_rw, gold_rw)
+	var d: Dictionary = _quest_manager.get_def(qid)
+	var msg := str(d.get("dialogues", {}).get("complete", "¡Misión completada!"))
+	show_npc_message(npc_id, npc_name, "%s (+%d EXP, +%d oro)" % [msg, exp_rw, gold_rw])
+	save_requested.emit()
 
 func _try_investigation_clue(p: Vector2) -> bool:
 	if not _zone_manager.in_forest or _quest_manager.state != QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:

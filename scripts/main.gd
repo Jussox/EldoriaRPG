@@ -10,6 +10,7 @@ const PROGRESSION = preload("res://scripts/progression/progression.gd")
 const HUD = preload("res://scripts/ui/hud.gd")
 const CHARACTER_UI = preload("res://scripts/ui/character_ui.gd")
 const CLASS_MASTER_UI = preload("res://scripts/ui/class_master_ui.gd")
+const QUESTS_UI = preload("res://scripts/ui/quests_ui.gd")
 const DAY_NIGHT_SCRIPT = preload("res://scripts/world/day_night.gd")
 const NPC_MANAGER_SCRIPT = preload("res://scripts/npcs/npc_manager.gd")
 const ENEMY_SPAWNER_SCRIPT = preload("res://scripts/enemies/enemy_spawner.gd")
@@ -119,17 +120,24 @@ func _start_game(save_data: Dictionary, new_character: Dictionary) -> void:
 		character_data = _merge_character(new_character)
 	_load_game_data(save_data)
 	_setup_inventory(save_data)
+	quest_manager.inventory = inventory
+	quest_manager.from_data(save_data)
 	interaction_manager.inventory = inventory
 	interaction_manager.progression = progression
+	interaction_manager.day_night = day_night
 	enemy_spawner.inventory = inventory
 	combat_manager.progression = progression
 	_setup_hud()
+	inventory.changed.connect(_refresh_npc_indicators)
+	quest_manager.quest_updated.connect(_refresh_npc_indicators)
+	day_night.time_changed.connect(func(_d, _h, _m): _refresh_npc_indicators())
 	interaction_manager.message_requested.connect(hud.show_message)
 	interaction_manager.message_hidden.connect(hud.hide_message)
 	zone_manager.zone_changed.connect(hud.set_zone_name)
 	day_night.time_changed.connect(hud.set_time)
 	zone_manager.apply_zone_state()
 	_refresh_quest_tracker()
+	_refresh_npc_indicators()
 	day_night.emit_current()
 	if save_data.is_empty():
 		_show_message("¡Bienvenido a Villa Roble, %s! Muévete con el joystick, interactúa con E y combate con ⚔." % character_name)
@@ -172,14 +180,16 @@ func _load_game_data(data: Dictionary) -> void:
 	if saved_character is Dictionary and not saved_character.is_empty():
 		character_data = _merge_character(saved_character)
 
-	var quest_data: Dictionary = data.get("quest", {})
-	var q_state = quest_data.get("state", data.get("quest_state", QUEST_MANAGER_SCRIPT.QuestState.NOT_STARTED))
-	quest_manager.state = int(q_state) as QUEST_MANAGER_SCRIPT.QuestState
-	var q_clues = quest_data.get("clues_found", data.get("clues_found", 0))
-	quest_manager.clues_found = int(q_clues)
-
+	quest_manager.from_data(data)
 	zone_manager.apply_zone_state()
 	_refresh_quest_tracker()
+
+func _refresh_npc_indicators() -> void:
+	if npc_manager == null or quest_manager == null:
+		return
+	var lvl: int = progression.level() if progression != null else 1
+	var day: int = day_night.day_number if day_night != null else 1
+	npc_manager.refresh_quest_indicators(quest_manager, lvl, day)
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not _game_started or _has_open_window():
@@ -210,6 +220,9 @@ func _refresh_quest_tracker() -> void:
 func _on_rewards_gained(exp_reward: int, gold_reward: int) -> void:
 	experience += exp_reward
 	gold += gold_reward
+	var last_name := str(enemy_spawner.dead_enemies[-1]) if not enemy_spawner.dead_enemies.is_empty() else ""
+	if quest_manager != null and not last_name.is_empty():
+		quest_manager.on_enemy_killed(last_name)
 
 func _on_player_health_changed(_current: int, _maximum: int) -> void:
 	pass
@@ -292,6 +305,7 @@ func _save_game() -> void:
 			"state": quest_manager.state if quest_manager != null else 0,
 			"clues_found": quest_manager.clues_found if quest_manager != null else 0,
 		},
+		"quests": quest_manager.to_data() if quest_manager != null else {},
 		"clues_found": quest_manager.clues_found if quest_manager != null else 0,
 		"clue_found": interaction_manager.clue_found if interaction_manager != null else [false, false, false],
 		"in_forest": zone_manager.in_forest if zone_manager != null else false,
@@ -340,9 +354,16 @@ func _setup_hud() -> void:
 	class_master.game = self
 	add_child(class_master)
 	interaction_manager.class_master_requested.connect(class_master.open_window)
+	var quests_ui := QUESTS_UI.new()
+	quests_ui.quest_manager = quest_manager
+	quests_ui.progression = progression
+	quests_ui.day_night = day_night
+	quests_ui.game = self
+	add_child(quests_ui)
 	hud = HUD.new()
 	hud.game = self
 	hud.progression = progression
 	hud.inventory_ui = inventory_ui
 	hud.character_ui = character
+	hud.quests_ui = quests_ui
 	add_child(hud)

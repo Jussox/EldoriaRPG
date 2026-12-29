@@ -83,3 +83,12 @@ func reset_facing() -> void:
 		if current_dialogue_npc.has_method("return_to_default"):
 			current_dialogue_npc.return_to_default()
 	current_dialogue_npc = null
+
+func refresh_quest_indicators(quest_manager: Node, player_level: int = 1, current_day: int = 1) -> void:
+	if quest_manager == null:
+		return
+	for npc in npcs:
+		if is_instance_valid(npc) and npc.has_method("set_quest_indicator"):
+			var nid := str(npc.get("npc_id"))
+			var symbol: String = quest_manager.get_npc_indicator(nid, player_level, current_day)
+			npc.set_quest_indicator(symbol)

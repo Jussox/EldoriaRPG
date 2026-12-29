@@ -15,6 +15,7 @@ const ACTIONS: Array[String] = ["idle", "walk"]
 const FRAMES_PER_ANIMATION: int = 8
 
 var facing_direction: String = "down"
+var _quest_indicator: Label
 
 
 func _ready() -> void:
@@ -60,6 +61,26 @@ func _create_name_tag() -> void:
 	name_tag.add_theme_color_override("font_outline_color", Color("#29251f"))
 	name_tag.add_theme_constant_override("outline_size", 4)
 	add_child(name_tag)
+
+	_quest_indicator = Label.new()
+	_quest_indicator.text = ""
+	_quest_indicator.position = Vector2(-20, -92)
+	_quest_indicator.size = Vector2(40, 24)
+	_quest_indicator.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_quest_indicator.add_theme_font_size_override("font_size", 18)
+	_quest_indicator.add_theme_color_override("font_outline_color", Color("#1b140e"))
+	_quest_indicator.add_theme_constant_override("outline_size", 4)
+	_quest_indicator.z_as_relative = false
+	_quest_indicator.z_index = 4001
+	_quest_indicator.visible = false
+	add_child(_quest_indicator)
+
+func set_quest_indicator(symbol: String) -> void:
+	if _quest_indicator == null:
+		return
+	_quest_indicator.text = symbol
+	_quest_indicator.visible = not symbol.is_empty()
+	_quest_indicator.add_theme_color_override("font_color", Color("#8de08d") if symbol == "?" else Color("#ffd84d"))
 
 
 func _build_sprite_frames() -> void:

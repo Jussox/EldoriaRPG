@@ -1,0 +1,116 @@
+[
+	{
+		"id": "ecos_bosque",
+		"title": "Ecos en el Bosque",
+		"type": "principal",
+		"npc_id": "alden",
+		"kingdom": "Eldoria",
+		"min_level": 1,
+		"requires": [],
+		"hidden": false,
+		"description": "Alden está preocupado por los animales del Bosque Susurrante. Investiga tres rastros extraños cruzando el puente del este y vuelve con él.",
+		"objective": {"type": "clues", "target": "rastros", "required": 3},
+		"rewards": {"exp": 50, "gold": 25, "friendship": 15, "reputation": 20, "items": []},
+		"dialogues": {
+			"offer": "Algo está asustando a los animales. Busca tres rastros extraños en el bosque, cruzando el puente del este y vuelve a contarme qué encontraste.",
+			"active": "Busca tres rastros extraños en el bosque, cruzando el puente del este. Después vuelve conmigo.",
+			"ready": "Esto confirma mis sospechas. Gracias por ayudar al pueblo.",
+			"complete": "El pueblo te agradece tu ayuda. Mantente alerta, viajero."
+		}
+	},
+	{
+		"id": "lia_mascota",
+		"title": "La mascota de Lía",
+		"type": "secundaria",
+		"npc_id": "lia",
+		"kingdom": "Eldoria",
+		"min_level": 1,
+		"requires": [],
+		"hidden": false,
+		"description": "Lía vio a un Conejo salvaje merodeando cerca del bosque que asustó a su mascota. Ahuyenta a 1 Conejo salvaje en el Bosque Susurrante.",
+		"objective": {"type": "kill", "target": "Conejo salvaje", "required": 1},
+		"rewards": {"exp": 20, "gold": 12, "friendship": 10, "reputation": 10, "items": [{"id": "pocion", "q": 1}]},
+		"dialogues": {
+			"offer": "¿Has visto a mi pequeña mascota? Un conejo salvaje la asustó hacia el bosque. ¿Podrías ahuyentarlo?",
+			"active": "El conejo salvaje suele andar por el noreste del Bosque Susurrante.",
+			"ready": "¡Muchas gracias! Así mi mascota podrá volver tranquila a casa.",
+			"complete": "¡Gracias por tu ayuda!"
+		}
+	},
+	{
+		"id": "elara_hierbas",
+		"title": "Hierbas para Elara",
+		"type": "secundaria",
+		"npc_id": "elara",
+		"kingdom": "Eldoria",
+		"min_level": 1,
+		"requires": [],
+		"hidden": false,
+		"description": "Elara necesita 3 hierbas silvestres para preparar ungüentos en Villa Roble.",
+		"objective": {"type": "item", "target": "hierba", "required": 3},
+		"rewards": {"exp": 22, "gold": 10, "friendship": 12, "reputation": 10, "items": [{"id": "pocion", "q": 2}]},
+		"dialogues": {
+			"offer": "Las hierbas silvestres crecen cerca del río. Si me traes 3, prepararé pociones para el pueblo.",
+			"active": "Puedes recoger hierbas silvestres junto al río de Villa Roble.",
+			"ready": "¡Qué frescas están estas hierbas! Toma estas pociones a cambio.",
+			"complete": "Gracias a tus hierbas nunca faltan remedios."
+		}
+	},
+	{
+		"id": "borin_gel",
+		"title": "Gel para la fragua",
+		"type": "secundaria",
+		"npc_id": "borin",
+		"kingdom": "Eldoria",
+		"min_level": 1,
+		"requires": [],
+		"hidden": false,
+		"description": "Borin usa gel de slime para templar herramientas. Consigue 3 unidades de Gel en el Bosque Susurrante.",
+		"objective": {"type": "item", "target": "gel", "required": 3},
+		"rewards": {"exp": 25, "gold": 15, "friendship": 12, "reputation": 10, "items": []},
+		"dialogues": {
+			"offer": "El gel de slime sirve para templar el acero. Tráeme 3 unidades y te compensaré bien.",
+			"active": "Los slimes del Bosque Susurrante suelen soltar gel al derrotarlos.",
+			"ready": "¡Excelente material! Con esto la fragua rendirá el doble.",
+			"complete": "Buen trabajo en el bosque, aventurero."
+		}
+	},
+	{
+		"id": "diaria_slimes",
+		"title": "Patrulla diaria",
+		"type": "diaria",
+		"npc_id": "alden",
+		"kingdom": "Eldoria",
+		"min_level": 1,
+		"requires": ["ecos_bosque"],
+		"hidden": false,
+		"description": "Misión diaria: derrota 2 Slimes verdes en el Bosque Susurrante para mantener seguro el puente.",
+		"objective": {"type": "kill", "target": "Slime verde", "required": 2},
+		"rewards": {"exp": 30, "gold": 15, "friendship": 5, "reputation": 8, "items": []},
+		"dialogues": {
+			"offer": "Cada día aparecen más slimes junto al camino. ¿Puedes encargarte de 2 Slimes verdes hoy?",
+			"active": "Aún quedan Slimes verdes por despejar en el Bosque Susurrante.",
+			"ready": "¡Buen patrullaje! Mañana volveré a necesitar tu ayuda.",
+			"complete": "El camino está tranquilo por hoy."
+		}
+	},
+	{
+		"id": "oculta_tomas",
+		"title": "El secreto del anciano",
+		"type": "oculta",
+		"npc_id": "tomas",
+		"kingdom": "Eldoria",
+		"min_level": 1,
+		"requires": [],
+		"hidden": true,
+		"description": "Tomás guarda recuerdos antiguos del bosque. Llévale 1 Hierba silvestre para su té y escucharás su historia.",
+		"objective": {"type": "item", "target": "hierba", "required": 1},
+		"rewards": {"exp": 35, "gold": 20, "friendship": 20, "reputation": 15, "items": [{"id": "anillo", "q": 1}]},
+		"dialogues": {
+			"offer": "Shh... Hace años el bosque era distinto. Si me traes 1 Hierba silvestre para mi infusión, te contaré un secreto.",
+			"active": "Tráeme 1 Hierba silvestre cuando puedas, joven.",
+			"ready": "Gracias... Guarda este antiguo anillo, te protegerá mejor que a mí.",
+			"complete": "Cuida el bosque, joven aventurero."
+		}
+	}
+]
