@@ -1,7 +1,6 @@
 extends Node2D
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/Player.tscn")
-const ENEMY_SCENE: PackedScene = preload("res://scenes/Enemy.tscn")
 const QUEST_MANAGER_SCRIPT = preload("res://scripts/quest_manager.gd")
 const COMBAT_MANAGER_SCRIPT = preload("res://scripts/combat_manager.gd")
 const MAP_TEXTURE: Texture2D = preload("res://assets/map/villa_roble.png")
@@ -17,6 +16,7 @@ const HUD = preload("res://scripts/ui/hud.gd")
 const CHARACTER_UI = preload("res://scripts/ui/character_ui.gd")
 const DAY_NIGHT_SCRIPT = preload("res://scripts/world/day_night.gd")
 const NPC_MANAGER_SCRIPT = preload("res://scripts/npcs/npc_manager.gd")
+const ENEMY_SPAWNER_SCRIPT = preload("res://scripts/enemies/enemy_spawner.gd")
 const FEET := 18
 const WORLD_SIZE := Vector2(1672.0, 941.0)
 const SAVE_VERSION := 1
@@ -26,9 +26,12 @@ const HERB_RESPAWN_SECONDS := 60.0
 var player: CharacterBody2D
 var day_night: Node
 var npc_manager: Node
+var enemy_spawner: Node
+var enemies: Array[Node2D]:
+	get:
+		return enemy_spawner.enemies
 var message_timer: float = 0.0
 var herb_cooldowns: Array[float] = [0.0, 0.0, 0.0]
-var enemies: Array[Node2D] = []
 var quest_manager: Node
 var combat_manager: Node
 var clue_positions: Array[Vector2] = [Vector2(520, 270), Vector2(1080, 710), Vector2(1430, 260)]
@@ -37,7 +40,6 @@ var experience: int = 0
 var gold: int = 0
 var in_forest: bool = false
 var zone_nodes: Array[Node] = []
-var dead_enemies: Array[String] = []
 var inventory: Node
 var inventory_ui: Node
 var progression: Node
@@ -66,11 +68,13 @@ func _ready() -> void:
 	npc_manager = NPC_MANAGER_SCRIPT.new()
 	add_child(npc_manager)
 	npc_manager.create_npcs(self)
+	enemy_spawner = ENEMY_SPAWNER_SCRIPT.new()
+	add_child(enemy_spawner)
+	enemy_spawner.setup(self, player, combat_manager)
 
 	var save_data := SAVE.load_data()
 	_load_game_data(save_data)
 	_setup_inventory(save_data)
-	_setup_combat_ui()
 	_setup_hud()
 	day_night.time_changed.connect(hud.set_time)
 	_apply_zone_state()
@@ -125,9 +129,7 @@ func _process(delta: float) -> void:
 func _update_depth() -> void:
 	player.z_index = int(player.position.y) + FEET
 	npc_manager.update_depth(FEET)
-	for enemy in enemies:
-		if is_instance_valid(enemy):
-			enemy.z_index = int(enemy.position.y) + 12
+	enemy_spawner.update_depth()
 
 func _check_exits() -> void:
 	var p: Vector2 = player.position
@@ -147,15 +149,9 @@ func _apply_zone_state() -> void:
 	var camera := player.get_node_or_null("Camera2D") as Camera2D
 	if camera:
 		camera.reset_smoothing()
-	for enemy in enemies:
-		if is_instance_valid(enemy):
-			enemy.remove_from_group("enemies")
-			enemy.queue_free()
-	enemies.clear()
+	enemy_spawner.sync_zone(in_forest)
 	npc_manager.set_active(not in_forest)
 	_build_zone()
-	if in_forest:
-		_create_enemies()
 	if hud != null:
 		hud.set_zone_name("Bosque Susurrante" if in_forest else "Villa Roble")
 	queue_redraw()
@@ -217,33 +213,6 @@ func _add_circle_obstacle(center: Vector2, radius: float) -> void:
 	body.add_child(collision)
 	add_child(body)
 	zone_nodes.append(body)
-
-func _create_enemies() -> void:
-	var spawn_data := [
-		{"name": "Slime verde", "position": Vector2(580, 260), "color": Color("#79c943"), "health": 30, "damage": 5, "exp": 8, "gold": 2},
-		{"name": "Slime azul", "position": Vector2(1040, 660), "color": Color("#48b9e8"), "health": 36, "damage": 6, "exp": 10, "gold": 3},
-		{"name": "Conejo salvaje", "position": Vector2(1420, 300), "color": Color("#d7d0c6"), "health": 24, "damage": 4, "exp": 7, "gold": 1}
-	]
-	for data in spawn_data:
-		if dead_enemies.has(data["name"]) or enemies.any(func(e): return is_instance_valid(e) and e.enemy_name == data["name"]):
-			continue
-		var enemy = ENEMY_SCENE.instantiate()
-		enemy.enemy_name = data["name"]
-		enemy.behavior = {"Slime azul": "pasivo", "Conejo salvaje": "huidizo"}.get(data["name"], "agresivo")
-		enemy.position = data["position"]
-		enemy.body_color = data["color"]
-		enemy.max_health = data["health"]
-		enemy.attack_damage = data["damage"]
-		enemy.experience_reward = data["exp"]
-		enemy.gold_reward = data["gold"]
-		enemy.target = player
-		enemy.defeated.connect(combat_manager.on_enemy_defeated)
-		enemy.defeated.connect(_on_enemy_killed)
-		add_child(enemy)
-		enemies.append(enemy)
-
-func _on_enemy_killed(enemy: EldoriaEnemy, _exp: int, _gold: int) -> void:
-	dead_enemies.append(enemy.enemy_name)
 
 func _draw() -> void:
 	draw_texture_rect(FOREST_TEXTURE if in_forest else MAP_TEXTURE, Rect2(Vector2.ZERO, WORLD_SIZE), false)
@@ -451,16 +420,6 @@ func _notification(what: int) -> void:
 	if inventory != null and what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_GO_BACK_REQUEST]:
 		_save_game()
 
-func _setup_combat_ui() -> void:
-	var timer := Timer.new()  # reaparición provisional de monstruos
-	timer.wait_time = 30.0
-	timer.autostart = true
-	timer.timeout.connect(func():
-		dead_enemies.clear()
-		if in_forest:
-			_create_enemies())
-	add_child(timer)
-
 func _revive(to_town: bool) -> void:
 	if hud != null:
 		hud.hide_revive()
@@ -478,15 +437,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _has_open_window():
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		_select_enemy_at(get_global_mouse_position())
+		enemy_spawner.select_at(get_global_mouse_position())
 	elif event is InputEventScreenTouch and event.pressed and event.index > 0:  # segundo dedo
-		_select_enemy_at(get_canvas_transform().affine_inverse() * event.position)
-
-func _select_enemy_at(point: Vector2) -> void:
-	for enemy in enemies:
-		if is_instance_valid(enemy) and enemy.position.distance_to(point) < 32.0:
-			combat_manager.select(enemy)
-			return
+		enemy_spawner.select_at(get_canvas_transform().affine_inverse() * event.position)
 
 func _setup_hud() -> void:
 	var character := CHARACTER_UI.new()
