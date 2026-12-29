@@ -16,6 +16,7 @@ const SAVE = preload("res://scripts/save_manager.gd")
 const PROGRESSION = preload("res://scripts/progression/progression.gd")
 const HUD = preload("res://scripts/ui/hud.gd")
 const CHARACTER_UI = preload("res://scripts/ui/character_ui.gd")
+const DAY_NIGHT_SCRIPT = preload("res://scripts/world/day_night.gd")
 const FEET := 18
 const WORLD_SIZE := Vector2(1672.0, 941.0)
 const SAVE_VERSION := 1
@@ -24,8 +25,7 @@ const HERB_RESPAWN_SECONDS := 60.0
 
 var player: CharacterBody2D
 var current_dialogue_npc: Node2D
-var day_number: int = 1
-var game_minutes: float = 8.0 * 60.0
+var day_night: Node
 var message_timer: float = 0.0
 var herb_cooldowns: Array[float] = [0.0, 0.0, 0.0]
 var npcs: Array[Node2D] = []
@@ -55,6 +55,8 @@ func _ready() -> void:
 	quest_manager = QUEST_MANAGER_SCRIPT.new()
 	add_child(quest_manager)
 	quest_manager.quest_updated.connect(_refresh_quest_tracker)
+	day_night = DAY_NIGHT_SCRIPT.new()
+	add_child(day_night)
 	combat_manager = COMBAT_MANAGER_SCRIPT.new()
 	add_child(combat_manager)
 	combat_manager.register_player(player)
@@ -69,9 +71,10 @@ func _ready() -> void:
 	_setup_inventory(save_data)
 	_setup_combat_ui()
 	_setup_hud()
+	day_night.time_changed.connect(hud.set_time)
 	_apply_zone_state()
 	_refresh_quest_tracker()
-	_update_day_label()
+	day_night.emit_current()
 	if save_data.is_empty():
 		_show_message("¡Bienvenido a Villa Roble! Muévete con el joystick, interactúa con E y combate con ⚔.")
 
@@ -79,7 +82,6 @@ func _load_game_data(data: Dictionary) -> void:
 	if data.is_empty():
 		_apply_zone_state()
 		_refresh_quest_tracker()
-		_update_day_label()
 		return
 
 	in_forest = bool(data.get("in_forest", false))
@@ -89,8 +91,7 @@ func _load_game_data(data: Dictionary) -> void:
 	elif pos is Array and pos.size() >= 2:
 		player.position = Vector2(float(pos[0]), float(pos[1]))
 
-	game_minutes = float(data.get("game_minutes", 8.0 * 60.0))
-	day_number = int(data.get("day_number", 1))
+	day_night.from_data(data)
 
 	var loaded_clues = data.get("clue_found", [])
 	if loaded_clues is Array and loaded_clues.size() == clue_found.size():
@@ -105,19 +106,8 @@ func _load_game_data(data: Dictionary) -> void:
 
 	_apply_zone_state()
 	_refresh_quest_tracker()
-	_update_day_label()
 
 func _process(delta: float) -> void:
-	game_minutes += delta * (2.0 / 3.0)
-	if game_minutes >= 1440.0:
-		var days_elapsed := int(game_minutes / 1440.0)
-		game_minutes = fmod(game_minutes, 1440.0)
-		day_number += days_elapsed
-		_update_day_label()
-	var hour := int(game_minutes / 60.0)
-	var minute := int(game_minutes) % 60
-	if hud != null:
-		hud.set_time(day_number, hour, minute)
 	if message_timer > 0.0:
 		message_timer -= delta
 		if message_timer <= 0.0:
@@ -130,12 +120,6 @@ func _process(delta: float) -> void:
 
 	_update_depth()
 	_check_exits()
-
-func _update_day_label() -> void:
-	if hud != null:
-		var hour := int(game_minutes / 60.0)
-		var minute := int(game_minutes) % 60
-		hud.set_time(day_number, hour, minute)
 
 func _update_depth() -> void:
 	player.z_index = int(player.position.y) + FEET
@@ -499,9 +483,8 @@ func _save_game() -> void:
 			"x": player.position.x if player != null else 850.0,
 			"y": player.position.y if player != null else 575.0,
 		},
-		"game_minutes": game_minutes,
-		"day_number": day_number,
 	}
+	save_dict.merge(day_night.to_data() if day_night != null else {"game_minutes": 8.0 * 60.0, "day_number": 1})
 	SAVE.save(save_dict)
 
 func _notification(what: int) -> void:
