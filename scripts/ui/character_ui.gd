@@ -27,9 +27,11 @@ func _ready() -> void:
 	panel = PanelContainer.new()
 	panel.position = Vector2(210, 40)
 	panel.size = Vector2(540, 460)
+	_apply_window_style(panel)
 	overlay.add_child(panel)
 
 	var main_vbox := VBoxContainer.new()
+	main_vbox.add_theme_constant_override("separation", 8)
 	panel.add_child(main_vbox)
 
 	var header := HBoxContainer.new()
@@ -62,6 +64,15 @@ func toggle_window() -> void:
 	overlay.visible = show_it
 	_pending_class = ""
 	refresh()
+
+func _apply_window_style(p: PanelContainer) -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.11, 0.09, 0.08, 0.98)
+	style.border_color = Color("#b98250")
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(6)
+	style.set_content_margin_all(16)
+	p.add_theme_stylebox_override("panel", style)
 
 func _button(text: String, action: Callable) -> Button:
 	var b := Button.new()

@@ -26,21 +26,32 @@ func _ready() -> void:
 	panel = PanelContainer.new()
 	panel.position = Vector2(180, 50)
 	panel.size = Vector2(600, 440)
+	_apply_window_style(panel)
 	overlay.add_child(panel)
 
 	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
 	panel.add_child(box)
 
 	var header := HBoxContainer.new()
 	box.add_child(header)
-	var tabs := HBoxContainer.new()
-	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(tabs)
-	for t in TABS:
-		tabs.add_child(_button(t, func(): tab = t; refresh()))
+	var title := Label.new()
+	title.text = "Mochila"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_font_size_override("font_size", 16)
+	header.add_child(title)
 	var close_btn := _button("Cerrar", func(): overlay.hide())
 	close_btn.custom_minimum_size = Vector2(84, 44)
+	close_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	header.add_child(close_btn)
+
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 6)
+	box.add_child(tabs)
+	for t in TABS:
+		var tab_btn := _button(t, func(): tab = t; refresh())
+		tab_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tabs.add_child(tab_btn)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -59,10 +70,20 @@ func toggle_window() -> void:
 	overlay.visible = show_it
 	refresh()
 
+func _apply_window_style(p: PanelContainer) -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.11, 0.09, 0.08, 0.98)
+	style.border_color = Color("#b98250")
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(6)
+	style.set_content_margin_all(16)
+	p.add_theme_stylebox_override("panel", style)
+
 func _button(text: String, action: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = Vector2(80, 44)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(action)
 	return b
@@ -78,6 +99,8 @@ func _stats(id: String) -> String:
 func _label(text: String) -> void:
 	var l := Label.new()
 	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_child(l)
 
 func refresh() -> void:

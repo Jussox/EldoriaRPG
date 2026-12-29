@@ -213,10 +213,17 @@ func _build_minimap_and_clock() -> void:
 	minimap_btn.pressed.connect(func(): game._show_message("Mapa general: Próximamente"))
 	add_child(minimap_btn)
 
+	var clock_bg := ColorRect.new()
+	clock_bg.position = _hud_pos(Vector2(790, 118))
+	clock_bg.size = Vector2(156, 20)
+	clock_bg.color = Color(0.08, 0.10, 0.09, 0.65)
+	add_child(clock_bg)
+
 	clock_label = Label.new()
-	clock_label.position = _hud_pos(Vector2(790, 118))
-	clock_label.size = Vector2(156, 20)
+	clock_label.position = clock_bg.position
+	clock_label.size = Vector2(150, 20)
 	clock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	clock_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	clock_label.text = "Día 1 · 08:00"
 	clock_label.add_theme_font_size_override("font_size", 12)
 	clock_label.add_theme_color_override("font_color", Color("#f0ead2"))
@@ -344,6 +351,7 @@ func _create_window_overlay(pos: Vector2, win_size: Vector2, title_text: String,
 	panel.name = "Window"
 	panel.position = pos
 	panel.size = win_size
+	_apply_window_style(panel)
 	overlay.add_child(panel)
 
 	var vbox := VBoxContainer.new()
@@ -365,6 +373,15 @@ func _create_window_overlay(pos: Vector2, win_size: Vector2, title_text: String,
 	header.add_child(close_btn)
 	return overlay
 
+func _apply_window_style(p: PanelContainer) -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.11, 0.09, 0.08, 0.98)
+	style.border_color = Color("#b98250")
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(6)
+	style.set_content_margin_all(16)
+	p.add_theme_stylebox_override("panel", style)
+
 func _modal_button(text: String, action: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
@@ -379,6 +396,13 @@ func _button(text: String, pos: Vector2, button_size: Vector2, font: int, action
 	b.position = pos
 	b.size = button_size
 	b.add_theme_font_size_override("font_size", font)
+	b.add_theme_color_override("font_disabled_color", Color(0.78, 0.76, 0.70, 0.88))
+	var disabled_style := StyleBoxFlat.new()
+	disabled_style.bg_color = Color(0.15, 0.15, 0.17, 0.78)
+	disabled_style.border_color = Color(0.38, 0.38, 0.42, 0.65)
+	disabled_style.set_border_width_all(1)
+	disabled_style.set_corner_radius_all(4)
+	b.add_theme_stylebox_override("disabled", disabled_style)
 	b.pressed.connect(action)
 	add_child(b)
 	return b
