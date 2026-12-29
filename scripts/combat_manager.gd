@@ -1,6 +1,8 @@
 extends Node
 class_name EldoriaCombatManager
 
+const Projectile = preload("res://scripts/combat/projectile.gd")
+
 signal target_changed(target: Node)
 signal combat_message(message: String)
 signal rewards_gained(experience: int, gold: int)
@@ -142,7 +144,16 @@ func _execute_attack() -> bool:
 		cooldown = attack_cooldown
 		# El mensaje va antes del daño para no tapar el de victoria
 		combat_message.emit("%s a %s por %d de daño." % ["¡Crítico! Golpeas" if critical else "Golpeas", target_name, damage])
-		current_target.take_damage(damage, "fisico")
+		var job_name: String = str(progression.job) if progression != null else "Aprendiz"
+		if job_name in ["Mago", "Arquero", "Invocador"]:
+			var p_node := Projectile.new()
+			player.get_parent().add_child(p_node)
+			var p_shape := "arrow" if job_name == "Arquero" else "circle"
+			var p_color := Color("#f0e2a8") if job_name == "Arquero" else (Color("#ff9944") if job_name == "Mago" else Color("#a97bff"))
+			var dmg_type := "fuego" if job_name == "Mago" else ("espiritual" if job_name == "Invocador" else "fisico")
+			p_node.setup(player.global_position, current_target, damage, dmg_type, p_color, p_shape)
+		else:
+			current_target.take_damage(damage, "fisico")
 		return true
 	return false
 

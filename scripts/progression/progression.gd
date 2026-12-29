@@ -5,8 +5,17 @@ signal changed  # cambió algo que afecta estadísticas o guardado
 signal leveled_up(level: int)
 
 const Data = preload("res://scripts/data/classes.gd")
+const Projectile = preload("res://scripts/combat/projectile.gd")
 const ATTRS: Array[String] = ["STR", "AGI", "VIT", "INT", "DEX", "LUK"]
 const POINTS_PER_LEVEL := 3
+const STARTER_WEAPONS := {
+	"Guerrero": "espada_guerrero",
+	"Mago": "baston_mago",
+	"Arquero": "arco_arquero",
+	"Asesino": "daga_asesino",
+	"Sacerdote": "maza_sacerdote",
+	"Invocador": "varita_invocador",
+}
 
 var game: Node  # main.gd
 var job := "Aprendiz"
@@ -78,7 +87,27 @@ func choose_class(value: String) -> void:
 		return
 	job = value
 	mp = max_mp()
+	_grant_starter_weapon(value)
 	changed.emit()
+
+func debug_set_class(value: String) -> void:
+	if not OS.is_debug_build() or not Data.CLASSES.has(value):
+		return
+	job = value
+	unlocked = []
+	cooldowns = [0.0, 0.0, 0.0]
+	mp = max_mp()
+	_grant_starter_weapon(value)
+	changed.emit()
+
+func _grant_starter_weapon(class_name_str: String) -> void:
+	if game == null or game.inventory == null:
+		return
+	var weapon_id := str(STARTER_WEAPONS.get(class_name_str, ""))
+	if weapon_id.is_empty() or not game.inventory.ITEMS.has(weapon_id):
+		return
+	if game.inventory.count(weapon_id) == 0 and not game.inventory.equipped.values().has(weapon_id):
+		game.inventory.add(weapon_id, 1)
 
 func unlock(node: String) -> void:
 	if tree_points() <= 0 or unlocked.has(node):
@@ -125,15 +154,24 @@ func use_skill(i: int) -> void:
 				game.combat_manager.select_nearest_target()
 			targets = [game.combat_manager.current_target]
 		var hit := false
+		var dmg_type := str(s.get("dmg_type", "fisico"))
+		var proj_shape := str(s.get("proj", ""))
+		var proj_color := Color(str(s.get("color", "#ffd36b")))
 		for e in targets:
 			if is_instance_valid(e) and e.health > 0 and e.position.distance_to(player.position) <= float(s["range"]):
-				e.take_damage(power)
+				if not proj_shape.is_empty():
+					var p_node := Projectile.new()
+					game.add_child(p_node)
+					p_node.setup(player.global_position, e, power, dmg_type, proj_color, proj_shape)
+				else:
+					e.take_damage(power, dmg_type)
 				hit = true
 		if not hit:
 			game._show_message("No hay un objetivo al alcance.")
 			return
 	mp -= float(s["mp"])
 	cooldowns[i] = float(s["cd"])
+	game._show_message("Usaste %s." % str(s["name"]))
 
 func _process(delta: float) -> void:
 	mp = minf(max_mp(), mp + (2.0 + passive("regen")) * delta)

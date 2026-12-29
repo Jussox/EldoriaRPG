@@ -18,6 +18,12 @@ const SLOT_LABELS := {
 const STACK := 99
 const ITEMS := {
 	"espada": {"n": "Espada de práctica", "cat": "Armas", "slot": "arma", "atk": 4, "price": 8, "classes": ["Aprendiz", "Guerrero", "Asesino"]},
+	"espada_guerrero": {"n": "Espada de hierro", "cat": "Armas", "slot": "arma", "atk": 7, "price": 12, "classes": ["Guerrero"]},
+	"baston_mago": {"n": "Bastón de aprendiz", "cat": "Armas", "slot": "arma", "atk": 7, "price": 12, "classes": ["Mago"]},
+	"arco_arquero": {"n": "Arco corto", "cat": "Armas", "slot": "arma", "atk": 6, "price": 12, "classes": ["Arquero"]},
+	"daga_asesino": {"n": "Daga afilada", "cat": "Armas", "slot": "arma", "atk": 6, "price": 12, "classes": ["Asesino"]},
+	"maza_sacerdote": {"n": "Maza de roble", "cat": "Armas", "slot": "arma", "atk": 5, "hp": 10, "price": 12, "classes": ["Sacerdote"]},
+	"varita_invocador": {"n": "Varita espiritual", "cat": "Armas", "slot": "arma", "atk": 6, "hp": 5, "price": 12, "classes": ["Invocador"]},
 	"escudo": {"n": "Escudo de madera", "cat": "Armaduras", "slot": "secundaria", "def": 2, "price": 6, "classes": ["Aprendiz", "Guerrero", "Sacerdote"]},
 	"tunica": {"n": "Túnica de aprendiz", "cat": "Armaduras", "slot": "armadura", "def": 1, "hp": 10, "price": 6},
 	"anillo": {"n": "Anillo simple", "cat": "Armaduras", "slot": "accesorio", "hp": 5, "r": 1, "price": 10},
