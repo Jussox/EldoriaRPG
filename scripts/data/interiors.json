@@ -1,0 +1,35 @@
+{
+	"posada": {
+		"name": "Posada de Villa Roble",
+		"background": "res://assets/interiors/posada/fondo.png",
+		"size": {"x": 1672, "y": 941},
+		"entrance": {"x": 505, "y": 318, "radius": 44},
+		"exit_spawn": {"x": 505, "y": 355},
+		"enter_spawn": {"x": 836, "y": 820},
+		"exit_door": {"x": 836, "y": 905, "radius": 52},
+		"walls": [
+			{"x": 0, "y": 0, "w": 1672, "h": 215},
+			{"x": 0, "y": 0, "w": 150, "h": 941},
+			{"x": 1522, "y": 0, "w": 150, "h": 941},
+			{"x": 0, "y": 895, "w": 756, "h": 46},
+			{"x": 916, "y": 895, "w": 756, "h": 46}
+		],
+		"furniture": [
+			{
+				"id": "horno_posada",
+				"texture": "res://assets/interiors/posada/horno.png",
+				"x": 836,
+				"y": 240,
+				"scale": 0.4,
+				"collision_size": {"w": 86, "h": 34},
+				"collision_offset_y": 60,
+				"station_id": "cocinero",
+				"interact_radius": 95
+			}
+		],
+		"npcs": [
+			{"id": "mira", "x": 560, "y": 360}
+		],
+		"sleep_spot": {"x": 300, "y": 350, "radius": 65, "label": "Dormir (Cama provisional)"}
+	}
+}

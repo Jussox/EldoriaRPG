@@ -28,7 +28,7 @@
 			"id": "cocinero",
 			"name": "Cocinero",
 			"npc_id": "mira",
-			"station": {"name": "Cocina de la Posada", "x": 555, "y": 355},
+			"station": {"name": "Horno de la Posada", "inside": true},
 			"specialization": "PENDIENTE (Chef de batalla / Repostero)",
 			"recipes": [
 				{"id": "rec_te_hierbas", "result": "te_hierbas", "q": 1, "level": 1, "exp": 14, "materials": [{"id": "hierba", "q": 2}]},

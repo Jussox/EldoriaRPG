@@ -6,6 +6,7 @@ const CLASS_MASTER_SCRIPT = preload("res://scripts/npcs/class_master_marker.gd")
 const DATA_PATH := "res://scripts/npcs/npc_data.json"
 
 var npcs: Array[Node2D] = []
+var _exterior_positions := {}
 var current_dialogue_npc: Node2D = null
 
 func create_npcs(parent: Node) -> void:
@@ -29,6 +30,7 @@ func create_npcs(parent: Node) -> void:
 		npc.set("dialogue", str(data.get("dialogue", "")))
 		npc.set("outfit_color", _parse_color(data.get("color", "#ffffff")))
 		npc.position = _parse_position(data.get("position", {}))
+		_exterior_positions[str(data.get("id", ""))] = npc.position
 		parent.add_child(npc)
 		npcs.append(npc)
 
@@ -60,10 +62,26 @@ func _parse_color(raw_color) -> Color:
 		return Color(raw_color)
 	return Color.WHITE
 
-func set_active(active: bool) -> void:
+func set_active(active: bool, interior_manager: Node = null) -> void:
+	var inside: bool = interior_manager != null and interior_manager.is_inside()
 	for npc in npcs:
-		npc.visible = active
-		npc.process_mode = Node.PROCESS_MODE_INHERIT if active else Node.PROCESS_MODE_DISABLED
+		var nid := str(npc.get("npc_id"))
+		if inside:
+			var ipos = interior_manager.interior_npc_pos(nid)
+			if ipos is Vector2:
+				npc.position = ipos
+				npc.visible = true
+				npc.process_mode = Node.PROCESS_MODE_INHERIT
+			else:
+				npc.visible = false
+				npc.process_mode = Node.PROCESS_MODE_DISABLED
+		else:
+			if _exterior_positions.has(nid):
+				npc.position = _exterior_positions[nid]
+			var hide_outside: bool = interior_manager != null and interior_manager.is_npc_inside_any(nid)
+			var show_npc: bool = active and not hide_outside
+			npc.visible = show_npc
+			npc.process_mode = Node.PROCESS_MODE_INHERIT if show_npc else Node.PROCESS_MODE_DISABLED
 
 func update_depth(feet_offset: int) -> void:
 	for npc in npcs:
@@ -73,6 +91,8 @@ func find_nearest(pos: Vector2, max_distance: float = 80.0) -> Node2D:
 	var nearest_npc: Node2D = null
 	var nearest_distance := max_distance
 	for npc in npcs:
+		if not npc.visible:
+			continue
 		var distance := pos.distance_to(npc.position)
 		if distance < nearest_distance:
 			nearest_distance = distance

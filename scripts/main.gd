@@ -16,6 +16,7 @@ const PROFESSIONS_UI = preload("res://scripts/ui/professions_ui.gd")
 const PET_MANAGER_SCRIPT = preload("res://scripts/pets/pet_manager.gd")
 const PETS_UI = preload("res://scripts/ui/pets_ui.gd")
 const DAY_NIGHT_SCRIPT = preload("res://scripts/world/day_night.gd")
+const INTERIOR_MANAGER_SCRIPT = preload("res://scripts/world/interior_manager.gd")
 const NPC_MANAGER_SCRIPT = preload("res://scripts/npcs/npc_manager.gd")
 const ENEMY_SPAWNER_SCRIPT = preload("res://scripts/enemies/enemy_spawner.gd")
 const ZONE_MANAGER_SCRIPT = preload("res://scripts/world/zone_manager.gd")
@@ -39,6 +40,7 @@ var day_night: Node
 var npc_manager: Node
 var enemy_spawner: Node
 var zone_manager: Node2D
+var interior_manager: Node2D
 var interaction_manager: Node
 var enemies: Array[Node2D]:
 	get:
@@ -114,9 +116,12 @@ func _start_game(save_data: Dictionary, new_character: Dictionary) -> void:
 	enemy_spawner.enemy_killed.connect(_on_enemy_quest_killed)
 	interaction_manager = INTERACTION_MANAGER_SCRIPT.new()
 	add_child(interaction_manager)
+	interior_manager = INTERIOR_MANAGER_SCRIPT.new()
+	add_child(interior_manager)
+	interior_manager.setup(self)
 	zone_manager = ZONE_MANAGER_SCRIPT.new()
 	add_child(zone_manager)
-	zone_manager.setup(self, player, npc_manager, enemy_spawner, quest_manager, interaction_manager.clue_positions, interaction_manager.clue_found)
+	zone_manager.setup(self, player, npc_manager, enemy_spawner, quest_manager, interaction_manager.clue_positions, interaction_manager.clue_found, interior_manager)
 	zone_manager.message_requested.connect(_show_message)
 	zone_manager.save_requested.connect(_save_game)
 	interaction_manager.setup(player, npc_manager, zone_manager, quest_manager)
@@ -146,6 +151,7 @@ func _start_game(save_data: Dictionary, new_character: Dictionary) -> void:
 	interaction_manager.progression = progression
 	interaction_manager.profession_manager = profession_manager
 	interaction_manager.day_night = day_night
+	interaction_manager.interior_manager = interior_manager
 	enemy_spawner.inventory = inventory
 	combat_manager.progression = progression
 	_setup_hud()
@@ -203,6 +209,9 @@ func _load_game_data(data: Dictionary) -> void:
 		character_data = _merge_character(saved_character)
 
 	quest_manager.from_data(data)
+	var saved_interior := str(data.get("current_interior", ""))
+	if not saved_interior.is_empty() and interior_manager.interiors.has(saved_interior):
+		interior_manager.enter(saved_interior)
 	zone_manager.apply_zone_state()
 	_refresh_quest_tracker()
 
@@ -368,6 +377,7 @@ func _save_game() -> void:
 		"clues_found": quest_manager.clues_found if quest_manager != null else 0,
 		"clue_found": interaction_manager.clue_found if interaction_manager != null else [false, false, false],
 		"in_forest": zone_manager.in_forest if zone_manager != null else false,
+		"current_interior": interior_manager.current_id if interior_manager != null else "",
 		"position": {
 			"x": player.position.x if player != null else 850.0,
 			"y": player.position.y if player != null else 575.0,

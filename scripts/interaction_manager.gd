@@ -18,8 +18,6 @@ const ORE_SPOTS_TOWN: Array[Vector2] = [Vector2(150, 440)]
 const ORE_SPOTS_FOREST: Array[Vector2] = [Vector2(360, 620), Vector2(1480, 440)]
 const HERB_RESPAWN_SECONDS := 60.0
 const ORE_RESPAWN_SECONDS := 60.0
-const INN_BED_POS := Vector2(395, 365)
-const INN_BED_RADIUS := 60.0
 
 var clue_positions: Array[Vector2] = [Vector2(520, 270), Vector2(1080, 710), Vector2(1430, 260)]
 var clue_found: Array[bool] = [false, false, false]
@@ -31,6 +29,7 @@ var inventory: Node
 var progression: Node
 var profession_manager: Node
 var day_night: Node
+var interior_manager: Node2D
 
 var _player: CharacterBody2D
 var _npc_manager: Node
@@ -68,6 +67,22 @@ func load_clues(data: Dictionary) -> void:
 
 func interact() -> void:
 	var p: Vector2 = _player.position
+	if interior_manager != null and interior_manager.is_inside():
+		if interior_manager.near_sleep_spot(p):
+			sleep_requested.emit()
+			return
+		var int_station: String = interior_manager.station_near(p)
+		if not int_station.is_empty():
+			station_requested.emit(int_station)
+			return
+		var int_npc: Node2D = _npc_manager.find_nearest(p, 90.0)
+		if int_npc != null:
+			if int_npc.has_method("face_player"):
+				int_npc.face_player(_player.global_position)
+			_interact_with_npc(str(int_npc.get("npc_id")), str(int_npc.get("display_name")), str(int_npc.get("dialogue")))
+			return
+		show_message("No hay nada con lo que interactuar cerca.")
+		return
 	if _zone_manager.in_forest:
 		if _try_investigation_clue(p):
 			return
@@ -76,9 +91,6 @@ func interact() -> void:
 			_gather_ore(f_ore, ore_cooldowns_forest)
 			return
 		show_message("No hay nada con lo que interactuar cerca.")
-		return
-	if p.distance_to(INN_BED_POS) <= INN_BED_RADIUS:
-		sleep_requested.emit()
 		return
 	var st_near: Dictionary = profession_manager.station_near(p, 55.0) if profession_manager != null else {}
 	if not st_near.is_empty():
@@ -148,6 +160,14 @@ func get_context() -> Dictionary:
 	if _player == null:
 		return {"enabled": false, "label": "Interactuar"}
 	var p: Vector2 = _player.position
+	if interior_manager != null and interior_manager.is_inside():
+		if interior_manager.near_sleep_spot(p):
+			return {"enabled": true, "label": "Dormir"}
+		if not interior_manager.station_near(p).is_empty():
+			return {"enabled": true, "label": "Cocinar"}
+		if _npc_manager.find_nearest(p, 90.0) != null:
+			return {"enabled": true, "label": "Hablar"}
+		return {"enabled": false, "label": "Interactuar"}
 	if _zone_manager.in_forest:
 		if _quest_manager != null and _quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
 			for i in range(clue_positions.size()):
@@ -156,8 +176,6 @@ func get_context() -> Dictionary:
 		if _nearest_spot(p, ORE_SPOTS_FOREST, 60.0) != -1:
 			return {"enabled": true, "label": "Picar"}
 		return {"enabled": false, "label": "Interactuar"}
-	if p.distance_to(INN_BED_POS) <= INN_BED_RADIUS:
-		return {"enabled": true, "label": "Dormir"}
 	if profession_manager != null and not profession_manager.station_near(p, 55.0).is_empty():
 		return {"enabled": true, "label": "Fabricar"}
 	if _npc_manager.find_nearest(p, 80.0) != null:

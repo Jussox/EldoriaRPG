@@ -95,7 +95,7 @@ func professions_for_npc(npc_id: String) -> Array:
 func station_near(pos: Vector2, max_dist: float = 60.0) -> Dictionary:
 	for d in definitions:
 		var st: Dictionary = d.get("station", {})
-		if st.is_empty():
+		if st.is_empty() or bool(st.get("inside", false)) or not st.has("x"):
 			continue
 		var st_pos := Vector2(float(st.get("x", 0.0)), float(st.get("y", 0.0)))
 		if pos.distance_to(st_pos) <= max_dist:

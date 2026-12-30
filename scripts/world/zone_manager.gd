@@ -23,6 +23,7 @@ var _player: CharacterBody2D
 var _npc_manager: Node
 var _enemy_spawner: Node
 var _quest_manager: Node
+var _interior_manager: Node2D
 var _clue_positions: Array[Vector2] = []
 var _clue_found: Array[bool] = []
 
@@ -31,7 +32,7 @@ func _ready() -> void:
 	z_index = -100
 	z_as_relative = false
 
-func setup(world_parent: Node2D, player: CharacterBody2D, npc_manager: Node, enemy_spawner: Node, quest_manager: Node, clue_positions: Array[Vector2], clue_found: Array[bool]) -> void:
+func setup(world_parent: Node2D, player: CharacterBody2D, npc_manager: Node, enemy_spawner: Node, quest_manager: Node, clue_positions: Array[Vector2], clue_found: Array[bool], interior_manager: Node2D = null) -> void:
 	_world_parent = world_parent
 	_player = player
 	_npc_manager = npc_manager
@@ -39,6 +40,7 @@ func setup(world_parent: Node2D, player: CharacterBody2D, npc_manager: Node, ene
 	_quest_manager = quest_manager
 	_clue_positions = clue_positions
 	_clue_found = clue_found
+	_interior_manager = interior_manager
 
 func _process(_delta: float) -> void:
 	if _player == null:
@@ -47,6 +49,8 @@ func _process(_delta: float) -> void:
 	check_exits()
 
 func zone_name() -> String:
+	if _interior_manager != null and _interior_manager.is_inside():
+		return str(_interior_manager.current_def().get("name", "Interior"))
 	return "Bosque Susurrante" if in_forest else "Villa Roble"
 
 func update_depth() -> void:
@@ -56,12 +60,29 @@ func update_depth() -> void:
 
 func check_exits() -> void:
 	var p: Vector2 = _player.position
+	if _interior_manager != null and _interior_manager.is_inside():
+		if _interior_manager.at_exit_door(p):
+			_player.position = _interior_manager.exit_to_exterior()
+			apply_zone_state()
+			message_requested.emit("Sales a Villa Roble.")
+			save_requested.emit()
+		return
+	if not in_forest and _interior_manager != null:
+		var iid: String = _interior_manager.entrance_at(p)
+		if not iid.is_empty():
+			_player.position = _interior_manager.enter(iid)
+			apply_zone_state()
+			message_requested.emit("Entras a %s." % zone_name())
+			save_requested.emit()
+			return
 	if not in_forest and p.x > 1645.0 and p.y > 370.0 and p.y < 475.0:
 		change_zone(true, Vector2(70, p.y))
 	elif in_forest and p.x < 25.0 and p.y > 360.0 and p.y < 500.0:
 		change_zone(false, Vector2(1600, clampf(p.y, 385.0, 455.0)))
 
 func change_zone(to_forest: bool, spawn: Vector2) -> void:
+	if _interior_manager != null and _interior_manager.is_inside():
+		_interior_manager.exit_to_exterior()
 	in_forest = to_forest
 	_player.position = spawn
 	apply_zone_state()
@@ -72,16 +93,27 @@ func apply_zone_state() -> void:
 	var camera := _player.get_node_or_null("Camera2D") as Camera2D
 	if camera:
 		camera.reset_smoothing()
-	_enemy_spawner.sync_zone(in_forest)
-	_npc_manager.set_active(not in_forest)
-	_build_zone()
+	var inside: bool = _interior_manager != null and _interior_manager.is_inside()
+	if inside:
+		_enemy_spawner.sync_zone(false)
+		_npc_manager.set_active(false, _interior_manager)
+		_clear_zone_nodes()
+		visible = false
+	else:
+		visible = true
+		_enemy_spawner.sync_zone(in_forest)
+		_npc_manager.set_active(not in_forest, _interior_manager)
+		_build_zone()
 	zone_changed.emit(zone_name())
 	queue_redraw()
 
-func _build_zone() -> void:
+func _clear_zone_nodes() -> void:
 	for node in zone_nodes:
 		node.queue_free()
 	zone_nodes.clear()
+
+func _build_zone() -> void:
+	_clear_zone_nodes()
 	var front: Texture2D = FOREST_FRONT if in_forest else FRONT_TEXTURE
 	var objects: Array = Zonas.BOSQUE_FRENTE if in_forest else Zonas.PUEBLO_FRENTE
 	for data in objects:
@@ -123,9 +155,10 @@ func _add_circle_obstacle(center: Vector2, radius: float) -> void:
 	zone_nodes.append(body)
 
 func _draw() -> void:
+	if _interior_manager != null and _interior_manager.is_inside():
+		return
 	draw_texture_rect(FOREST_TEXTURE if in_forest else MAP_TEXTURE, Rect2(Vector2.ZERO, WORLD_SIZE), false)
 	if not in_forest:
-		_draw_inn_bed()
 		_draw_crafting_stations()
 		_draw_resource_node(Vector2(150, 440), Color("#7a828e"), "Mineral")
 	else:
@@ -142,7 +175,6 @@ func _draw_crafting_stations() -> void:
 	var stations := [
 		{"pos": Vector2(430, 815), "color": Color("#b5633c"), "label": "Fragua"},
 		{"pos": Vector2(1300, 355), "color": Color("#4a9b7b"), "label": "Alquimia"},
-		{"pos": Vector2(555, 355), "color": Color("#c48a47"), "label": "Cocina"},
 		{"pos": Vector2(695, 295), "color": Color("#7c8794"), "label": "Horno"},
 		{"pos": Vector2(1205, 355), "color": Color("#63944c"), "label": "Secadero"},
 		{"pos": Vector2(585, 295), "color": Color("#8c5e8a"), "label": "Telar"},
@@ -163,10 +195,3 @@ func _draw_boss_arena() -> void:
 	draw_circle(center, 110.0, Color(0.45, 0.12, 0.12, 0.22))
 	draw_arc(center, 110.0, 0.0, TAU, 48, Color(0.85, 0.28, 0.24, 0.72), 3.0)
 	draw_string(ThemeDB.fallback_font, center + Vector2(-90, -118), "ZONA DE JEFE (PRUEBA)", HORIZONTAL_ALIGNMENT_CENTER, 180.0, 12, Color("#ffbfb3"))
-
-func _draw_inn_bed() -> void:
-	var bed_rect := Rect2(Vector2(375, 349), Vector2(40, 32))
-	draw_rect(bed_rect, Color("#5b3a22"))
-	draw_rect(bed_rect.grow(-3), Color("#b94b4b"))
-	draw_rect(Rect2(Vector2(378, 352), Vector2(12, 26)), Color("#f2eadc"))
-	draw_rect(Rect2(Vector2(390, 352), Vector2(22, 26)), Color("#8f3434"))
