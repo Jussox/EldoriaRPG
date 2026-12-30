@@ -1,14 +1,23 @@
 extends CanvasLayer
-# Ventana de personaje: atributos, elección de clase y árbol de habilidades.
+# Ventana de personaje (960x540): pestañas Atributos y Habilidades con árbol visual conectado por líneas.
 
 const Data = preload("res://scripts/data/classes.gd")
 const Progression = preload("res://scripts/progression/progression.gd")
 
+class TreeCanvas extends Control:
+	var connections: Array = []  # [{from: Vector2, to: Vector2, active: bool}]
+	func _draw() -> void:
+		for c in connections:
+			var col := Color("#f2d06b") if bool(c["active"]) else Color("#6e665a")
+			draw_line(c["from"], c["to"], col, 3.0)
+
 var progression: Node
 var overlay: Control
 var panel: PanelContainer
-var box: VBoxContainer
-var _pending_class := ""
+var tab_attr_btn: Button
+var tab_skill_btn: Button
+var content_box: VBoxContainer
+var _tab := "Atributos"
 
 func _ready() -> void:
 	layer = 10
@@ -25,11 +34,16 @@ func _ready() -> void:
 	overlay.add_child(blocker)
 
 	panel = PanelContainer.new()
-	panel.position = Vector2(210, 40)
-	panel.size = Vector2(540, 460)
+	panel.position = Vector2(140, 20)
+	panel.size = Vector2(680, 500)
+	panel.custom_minimum_size = Vector2(680, 500)
+	_apply_window_style(panel)
 	overlay.add_child(panel)
 
 	var main_vbox := VBoxContainer.new()
+	main_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	main_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	main_vbox.add_theme_constant_override("separation", 8)
 	panel.add_child(main_vbox)
 
 	var header := HBoxContainer.new()
@@ -37,19 +51,31 @@ func _ready() -> void:
 	var title := Label.new()
 	title.text = "Personaje"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_font_size_override("font_size", 16)
+	title.add_theme_font_size_override("font_size", 18)
 	header.add_child(title)
-	var close_btn := _button("Cerrar", func(): overlay.hide())
-	close_btn.custom_minimum_size = Vector2(84, 44)
+	var close_btn := _button("Cerrar", func(): overlay.hide(), Vector2(84, 40))
 	header.add_child(close_btn)
 
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	main_vbox.add_child(tabs)
+	tab_attr_btn = _button("Atributos", func(): _tab = "Atributos"; refresh(), Vector2(160, 40))
+	tab_skill_btn = _button("Habilidades", func(): _tab = "Habilidades"; refresh(), Vector2(160, 40))
+	tabs.add_child(tab_attr_btn)
+	tabs.add_child(tab_skill_btn)
+
 	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.clip_contents = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	main_vbox.add_child(scroll)
-	box = VBoxContainer.new()
-	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(box)
+
+	content_box = VBoxContainer.new()
+	content_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content_box.add_theme_constant_override("separation", 8)
+	scroll.add_child(content_box)
+
 	progression.changed.connect(refresh)
 	progression.leveled_up.connect(func(_l): refresh())
 
@@ -60,75 +86,186 @@ func toggle_window() -> void:
 	if show_it:
 		get_tree().call_group("joysticks", "release")
 	overlay.visible = show_it
-	_pending_class = ""
 	refresh()
 
-func _button(text: String, action: Callable) -> Button:
+func _apply_window_style(p: PanelContainer) -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.11, 0.09, 0.08, 0.98)
+	style.border_color = Color("#b98250")
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(6)
+	style.set_content_margin_all(16)
+	p.add_theme_stylebox_override("panel", style)
+
+func _highlight(b: Button, active: bool) -> void:
+	if active:
+		var sel := StyleBoxFlat.new()
+		sel.bg_color = Color("#8b5a32")
+		sel.border_color = Color("#f3dfb4")
+		sel.set_border_width_all(2)
+		sel.set_corner_radius_all(4)
+		b.add_theme_stylebox_override("normal", sel)
+		b.add_theme_stylebox_override("hover", sel)
+		b.add_theme_stylebox_override("pressed", sel)
+	else:
+		b.remove_theme_stylebox_override("normal")
+		b.remove_theme_stylebox_override("hover")
+		b.remove_theme_stylebox_override("pressed")
+
+func _button(text: String, action: Callable, min_size := Vector2(110, 42)) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(110, 44)
+	b.custom_minimum_size = min_size
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(action)
 	return b
 
-func _label(text: String) -> void:
+func _label(parent: Node, text: String, font_size: int = 13) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(l)
+	l.add_theme_font_size_override("font_size", font_size)
+	parent.add_child(l)
+	return l
 
-func _grid(columns: int) -> GridContainer:
+func _grid(parent: Node, columns: int) -> GridContainer:
 	var grid := GridContainer.new()
 	grid.columns = columns
-	box.add_child(grid)
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	parent.add_child(grid)
 	return grid
 
 func refresh() -> void:
 	if not overlay.visible:
 		return
-	for c in box.get_children():
+	_highlight(tab_attr_btn, _tab == "Atributos")
+	_highlight(tab_skill_btn, _tab == "Habilidades")
+	for c in content_box.get_children():
 		c.queue_free()
-	_label("%s · Nivel %d · EXP %d / %d" % [progression.job, progression.level(), progression.game.experience, progression.next_level_experience()])
-	_label("Puntos de atributo: %d" % progression.attribute_points())
-	var attributes := _grid(3)
+	if _tab == "Atributos":
+		_build_attributes_tab()
+	else:
+		_build_skills_tab()
+
+func _build_attributes_tab() -> void:
+	_label(content_box, "%s · Nivel %d · EXP %d / %d" % [progression.job, progression.level(), progression.game.experience, progression.next_level_experience()], 14)
+	_label(content_box, "Puntos de atributo disponibles: %d" % progression.attribute_points(), 13)
+	var attributes := _grid(content_box, 3)
 	for k in Progression.ATTRS:
-		var b := _button("%s %d   +" % [k, progression.attrs[k]], progression.add_attribute.bind(k))
+		var b := _button("%s %d   +" % [k, progression.attrs[k]], progression.add_attribute.bind(k), Vector2(180, 42))
 		b.disabled = progression.attribute_points() <= 0
 		attributes.add_child(b)
-	_label("STR ataque · AGI velocidad · VIT vida y defensa · INT maná y magia · DEX arquería · LUK crítico")
+	_label(content_box, "STR ataque · AGI velocidad · VIT vida/defensa · INT maná/magia · DEX arquería · LUK crítico", 11)
+	_label(content_box, "Derivadas (provisionales): PM máx %d · Alcance %.0f · Crítico %d%%" % [
+		progression.max_mp(),
+		progression.attack_range(),
+		int(round(progression.crit_chance() * 100.0)),
+	], 12)
+
 	if progression.job == "Aprendiz":
-		_class_section()
+		_label(content_box, "Clase: Aprendiz · Habla con el Maestro de clases en la plaza de Villa Roble (Nv %d)." % Data.CLASS_LEVEL, 12)
 	else:
-		_tree_section()
+		_label(content_box, str(progression.class_data()["info"]), 12)
 
-func _class_section() -> void:
-	if progression.level() < Data.CLASS_LEVEL:
-		_label("Podrás elegir clase en el nivel %d." % Data.CLASS_LEVEL)
-		return
-	_label("Elige tu clase (toca dos veces para confirmar):")
-	var grid := _grid(3)
-	for c in Data.CLASSES:
-		var text: String = "¿Confirmar?" if c == _pending_class else c
-		grid.add_child(_button(text, _pick.bind(c)))
-	if _pending_class != "":
-		_label("%s: %s" % [_pending_class, Data.CLASSES[_pending_class]["info"]])
+func _build_skills_tab() -> void:
+	var has_class: bool = progression.job != "Aprendiz"
+	var lvl: int = progression.level()
+	var pts: int = progression.tree_points()
+	_label(content_box, "Árbol de habilidades (%s) · Puntos disponibles: %d" % [progression.job, pts], 14)
+	_label(content_box, "Habilidades y cifras provisionales. Las invocaciones quedan pendientes (etapa de mascotas).", 11)
 
-func _pick(value: String) -> void:
-	if _pending_class == value:
-		progression.choose_class(value)
+	var tree := TreeCanvas.new()
+	tree.custom_minimum_size = Vector2(620, 290)
+	content_box.add_child(tree)
+
+	var common_state := "Aprendido" if lvl >= int(Data.COMMON["level"]) else "Bloqueado"
+	var skill_data: Dictionary = progression.class_data().get("skill", {}) if has_class else {}
+	var tree_skill_data: Dictionary = progression.class_data().get("tree_skill", {}) if has_class else {}
+	var passive_data: Dictionary = progression.class_data().get("passive", {}) if has_class else {}
+
+	var class_skill_state := "Aprendido" if has_class else "Bloqueado"
+	var tree_skill_owned: bool = has_class and progression.unlocked.has("tree_skill")
+	var tree_skill_state := "Aprendido" if tree_skill_owned else ("Disponible" if has_class and pts > 0 else "Bloqueado")
+	var passive_owned: bool = has_class and progression.unlocked.has("passive")
+	var passive_state := "Aprendido" if passive_owned else ("Disponible" if tree_skill_owned and pts > 0 else "Bloqueado")
+
+	# Posiciones de los 4 nodos en el árbol visual
+	var p1 := Vector2(18, 92)
+	var p2 := Vector2(174, 92)
+	var p3 := Vector2(330, 92)
+	var p4 := Vector2(486, 92)
+	var node_size := Vector2(138, 122)
+
+	tree.connections = [
+		{"from": p1 + Vector2(node_size.x, node_size.y * 0.5), "to": p2 + Vector2(0, node_size.y * 0.5), "active": common_state == "Aprendido"},
+		{"from": p2 + Vector2(node_size.x, node_size.y * 0.5), "to": p3 + Vector2(0, node_size.y * 0.5), "active": has_class},
+		{"from": p3 + Vector2(node_size.x, node_size.y * 0.5), "to": p4 + Vector2(0, node_size.y * 0.5), "active": tree_skill_owned},
+	]
+	tree.queue_redraw()
+
+	_add_tree_node(
+		tree, p1, node_size,
+		str(Data.COMMON["name"]),
+		"Costo: %d PM (0 pt)" % int(Data.COMMON["mp"]),
+		"Req: Nivel %d" % int(Data.COMMON["level"]),
+		common_state,
+		Callable()
+	)
+	_add_tree_node(
+		tree, p2, node_size,
+		str(skill_data.get("name", "Habilidad de clase")),
+		"Costo: %d PM (0 pt)" % int(skill_data.get("mp", 0)) if has_class else "Costo: 0 pt",
+		"Req: Elegir clase",
+		class_skill_state,
+		Callable()
+	)
+	_add_tree_node(
+		tree, p3, node_size,
+		str(tree_skill_data.get("name", "Habilidad de árbol")),
+		"Costo: 1 pt · %d PM" % int(tree_skill_data.get("mp", 0)) if has_class else "Costo: 1 pt",
+		"Req: Elegir clase",
+		tree_skill_state,
+		func(): progression.unlock("tree_skill") if tree_skill_state == "Disponible" else null
+	)
+	_add_tree_node(
+		tree, p4, node_size,
+		str(passive_data.get("name", "Pasiva de clase")),
+		"Costo: 1 pt" + ("\n" + str(passive_data.get("text", "")) if has_class else ""),
+		"Req: Hab. de árbol",
+		passive_state,
+		func(): progression.unlock("passive") if passive_state == "Disponible" else null
+	)
+
+func _add_tree_node(parent: Control, pos: Vector2, node_size: Vector2, node_name: String, cost_text: String, req_text: String, state_text: String, action: Callable) -> void:
+	var btn := Button.new()
+	btn.position = pos
+	btn.size = node_size
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.clip_text = true
+	btn.add_theme_font_size_override("font_size", 11)
+	btn.text = "%s\n%s\n%s\n[%s]" % [node_name, cost_text, req_text, state_text]
+
+	var style := StyleBoxFlat.new()
+	match state_text:
+		"Aprendido":
+			style.bg_color = Color("#345434")
+			style.border_color = Color("#8de08d")
+		"Disponible":
+			style.bg_color = Color("#6b4c26")
+			style.border_color = Color("#f2d06b")
+		_:
+			style.bg_color = Color("#242224")
+			style.border_color = Color("#666060")
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(6)
+	btn.add_theme_stylebox_override("normal", style)
+	btn.add_theme_stylebox_override("hover", style)
+	btn.add_theme_stylebox_override("pressed", style)
+	btn.add_theme_stylebox_override("disabled", style)
+
+	if state_text == "Disponible" and action.is_valid():
+		btn.pressed.connect(action)
 	else:
-		_pending_class = value
-		refresh()
-
-func _tree_section() -> void:
-	var data: Dictionary = progression.class_data()
-	_label(data["info"])
-	_label("Árbol de habilidades · Puntos: %d" % progression.tree_points())
-	_node("tree_skill", data["tree_skill"]["name"] + " (habilidad)", true)
-	_node("passive", "↳ %s: %s" % [data["passive"]["name"], data["passive"]["text"]], progression.unlocked.has("tree_skill"))
-
-func _node(id: String, text: String, available: bool) -> void:
-	var owned: bool = progression.unlocked.has(id)
-	var b := _button(text + (" ✓" if owned else ""), progression.unlock.bind(id))
-	b.disabled = owned or not available or progression.tree_points() <= 0
-	box.add_child(b)
+		btn.disabled = true
+	parent.add_child(btn)

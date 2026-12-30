@@ -5,22 +5,67 @@ signal changed
 
 const RARITIES := ["Común", "Poco común", "Raro", "Épico", "Legendario", "Mítico"]
 const EQUIP := ["arma", "secundaria", "casco", "armadura", "guantes", "botas", "accesorio1", "accesorio2"]
+const SLOT_LABELS := {
+	"arma": "Arma",
+	"secundaria": "Secundaria",
+	"casco": "Casco",
+	"armadura": "Armadura",
+	"guantes": "Guantes",
+	"botas": "Botas",
+	"accesorio1": "Accesorio 1",
+	"accesorio2": "Accesorio 2",
+}
 const STACK := 99
 const ITEMS := {
-	"espada": {"n": "Espada de práctica", "cat": "Armas", "slot": "arma", "atk": 4},
-	"escudo": {"n": "Escudo de madera", "cat": "Armaduras", "slot": "secundaria", "def": 2},
-	"tunica": {"n": "Túnica de aprendiz", "cat": "Armaduras", "slot": "armadura", "def": 1, "hp": 10},
-	"anillo": {"n": "Anillo simple", "cat": "Armaduras", "slot": "accesorio", "hp": 5, "r": 1},
-	"pocion": {"n": "Poción menor", "cat": "Consumibles", "heal": 30},
-	"pluma": {"n": "Pluma de resurrección", "cat": "Consumibles"},
-	"gel": {"n": "Gel", "cat": "Materiales"},
-	"hierba": {"n": "Hierba silvestre", "cat": "Materiales"},
+	"espada": {"n": "Espada de práctica", "cat": "Armas", "slot": "arma", "atk": 4, "price": 8, "classes": ["Aprendiz", "Guerrero", "Asesino"]},
+	"espada_guerrero": {"n": "Espada de hierro", "cat": "Armas", "slot": "arma", "atk": 7, "price": 12, "classes": ["Guerrero"]},
+	"baston_mago": {"n": "Bastón de aprendiz", "cat": "Armas", "slot": "arma", "atk": 7, "price": 12, "classes": ["Mago"]},
+	"arco_arquero": {"n": "Arco corto", "cat": "Armas", "slot": "arma", "atk": 6, "price": 12, "classes": ["Arquero"]},
+	"daga_asesino": {"n": "Daga afilada", "cat": "Armas", "slot": "arma", "atk": 6, "price": 12, "classes": ["Asesino"]},
+	"maza_sacerdote": {"n": "Maza de roble", "cat": "Armas", "slot": "arma", "atk": 5, "hp": 10, "price": 12, "classes": ["Sacerdote"]},
+	"varita_invocador": {"n": "Varita espiritual", "cat": "Armas", "slot": "arma", "atk": 6, "hp": 5, "price": 12, "classes": ["Invocador"]},
+	"escudo": {"n": "Escudo de madera", "cat": "Armaduras", "slot": "secundaria", "def": 2, "price": 6, "classes": ["Aprendiz", "Guerrero", "Sacerdote"]},
+	"tunica": {"n": "Túnica de aprendiz", "cat": "Armaduras", "slot": "armadura", "def": 1, "hp": 10, "price": 6},
+	"casco_hierro": {"n": "Casco de hierro", "cat": "Armaduras", "slot": "casco", "def": 3, "hp": 8, "price": 14, "classes": ["Guerrero", "Sacerdote"]},
+	"guantes_tela": {"n": "Guantes de lino", "cat": "Armaduras", "slot": "guantes", "def": 1, "hp": 6, "price": 10},
+	"anillo": {"n": "Anillo simple", "cat": "Armaduras", "slot": "accesorio", "hp": 5, "r": 1, "price": 10},
+	"pocion": {"n": "Poción menor", "cat": "Consumibles", "heal": 30, "price": 5},
+	"antidoto": {"n": "Antídoto simple", "cat": "Consumibles", "heal": 10, "price": 6},
+	"te_hierbas": {"n": "Té de hierbas", "cat": "Consumibles", "heal": 20, "price": 5},
+	"caldo_reparador": {"n": "Caldo reparador", "cat": "Consumibles", "heal": 35, "price": 8},
+	"racion_viajero": {"n": "Ración de viajero", "cat": "Consumibles", "heal": 50, "price": 12},
+	"pluma": {"n": "Pluma de resurrección", "cat": "Consumibles", "price": 15},
+	"hoz": {"n": "Hoz de recolector", "cat": "Especiales", "price": 10},
+	"pico": {"n": "Pico de minero", "cat": "Especiales", "price": 10},
+	"huevo_dragon": {"n": "Huevo de dragón pequeño", "cat": "Especiales", "egg_species": "dragon_pequeno", "price": 30},
+	"gel": {"n": "Gel", "cat": "Materiales", "price": 2},
+	"hierba": {"n": "Hierba silvestre", "cat": "Materiales", "price": 2},
+	"mineral_hierro": {"n": "Mineral de hierro", "cat": "Materiales", "price": 3},
+	"lingote_hierro": {"n": "Lingote de hierro", "cat": "Materiales", "price": 7},
+	"gema_bruta": {"n": "Gema bruta", "cat": "Materiales", "price": 12},
+	"fibra_vegetal": {"n": "Fibra vegetal", "cat": "Materiales", "price": 3},
+	"esencia_verde": {"n": "Esencia verde", "cat": "Materiales", "price": 6},
+	"tela_lino": {"n": "Tela de lino", "cat": "Materiales", "price": 8},
 }
 
 var capacity := 30  # ampliable
 var bag: Array = []  # [{id, q}]
 var pending: Array = []  # se entregan al liberar espacio (banco: etapa 8)
 var equipped := {}
+
+func can_receive(id: String, amount: int = 1) -> bool:
+	if not ITEMS.has(id) or amount <= 0:
+		return false
+	var max_q: int = 1 if ITEMS[id].has("slot") else STACK
+	var remaining := amount
+	for s in bag:
+		if s.id == id and int(s.q) < max_q:
+			remaining -= mini(remaining, max_q - int(s.q))
+			if remaining <= 0:
+				return true
+	var free_slots := capacity - bag.size()
+	var needed_slots := int(ceil(float(remaining) / float(max_q)))
+	return free_slots >= needed_slots
 
 func add(id: String, amount := 1) -> void:
 	var left := _store(id, amount)
@@ -95,8 +140,55 @@ func slot_for(id: String) -> String:
 		slot = "accesorio1" if not equipped.has("accesorio1") else "accesorio2"
 	return slot
 
-func equip(index: int) -> void:
+func can_equip(id: String, job: String) -> bool:
+	if not ITEMS.has(id) or not ITEMS[id].has("slot"):
+		return false
+	var allowed: Array = ITEMS[id].get("classes", [])
+	if allowed.is_empty():
+		return true
+	return allowed.has(job)
+
+func classes_text(id: String) -> String:
+	if not ITEMS.has(id):
+		return ""
+	var allowed: Array = ITEMS[id].get("classes", [])
+	if allowed.is_empty():
+		return "Todas"
+	return ", ".join(allowed)
+
+func can_sell(id: String) -> bool:
+	if not ITEMS.has(id):
+		return false
+	var d: Dictionary = ITEMS[id]
+	if str(d.get("cat", "")) == "Misión" or bool(d.get("no_sell", false)):
+		return false
+	return sell_price(id) > 0
+
+func sell_price(id: String) -> int:
+	if not ITEMS.has(id):
+		return 0
+	return int(ITEMS[id].get("price", 0))
+
+func sell(index: int, amount: int = 1) -> int:
+	if index < 0 or index >= bag.size() or amount <= 0:
+		return 0
 	var id: String = bag[index].id
+	if not can_sell(id):
+		return 0
+	var count_to_sell := mini(amount, int(bag[index].q))
+	var earned := sell_price(id) * count_to_sell
+	for _i in count_to_sell:
+		take(index)
+	claim_pending()
+	changed.emit()
+	return earned
+
+func equip(index: int, job: String = "") -> bool:
+	if index < 0 or index >= bag.size():
+		return false
+	var id: String = bag[index].id
+	if not job.is_empty() and not can_equip(id, job):
+		return false
 	var slot := slot_for(id)
 	take(index)
 	if equipped.has(slot):
@@ -104,6 +196,7 @@ func equip(index: int) -> void:
 	equipped[slot] = id
 	claim_pending()
 	changed.emit()
+	return true
 
 func unequip(slot: String) -> bool:
 	if bag.size() >= capacity:

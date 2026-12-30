@@ -15,6 +15,9 @@ const ACTIONS: Array[String] = ["idle", "walk"]
 const FRAMES_PER_ANIMATION: int = 8
 
 var facing_direction: String = "down"
+var _quest_indicator: Label
+var _name_tag: Label
+var _collision_shape: CollisionShape2D
 
 
 func _ready() -> void:
@@ -39,12 +42,14 @@ func _create_collision() -> void:
 	shape.radius = 8.0
 	collision.position = Vector2(0, 14)
 	collision.shape = shape
+	_collision_shape = collision
 	body.add_child(collision)
 	add_child(body)
 
 
 func _create_name_tag() -> void:
 	var name_tag := Label.new()
+	_name_tag = name_tag
 	name_tag.text = display_name + "\n" + role
 	name_tag.position = Vector2(-65, -70)
 	name_tag.size = Vector2(130, 42)
@@ -60,6 +65,42 @@ func _create_name_tag() -> void:
 	name_tag.add_theme_color_override("font_outline_color", Color("#29251f"))
 	name_tag.add_theme_constant_override("outline_size", 4)
 	add_child(name_tag)
+
+	_quest_indicator = Label.new()
+	_quest_indicator.text = ""
+	_quest_indicator.position = Vector2(-20, -92)
+	_quest_indicator.size = Vector2(40, 24)
+	_quest_indicator.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_quest_indicator.add_theme_font_size_override("font_size", 18)
+	_quest_indicator.add_theme_color_override("font_outline_color", Color("#1b140e"))
+	_quest_indicator.add_theme_constant_override("outline_size", 4)
+	_quest_indicator.z_as_relative = false
+	_quest_indicator.z_index = 4001
+	_quest_indicator.visible = false
+	add_child(_quest_indicator)
+
+func set_character_scale(s: float) -> void:
+	if animated_sprite != null:
+		animated_sprite.scale = Vector2(s, s)
+	if _collision_shape != null:
+		_collision_shape.position = Vector2(0, 14.0 * s)
+		if _collision_shape.shape is CircleShape2D:
+			(_collision_shape.shape as CircleShape2D).radius = 8.0 * s
+	if _name_tag != null:
+		_name_tag.scale = Vector2.ONE
+		_name_tag.position = Vector2(-65, -70.0 * s)
+		_name_tag.add_theme_font_size_override("font_size", roundi(12.0 * s))
+	if _quest_indicator != null:
+		_quest_indicator.scale = Vector2.ONE
+		_quest_indicator.position = Vector2(-20, -92.0 * s)
+		_quest_indicator.add_theme_font_size_override("font_size", roundi(18.0 * s))
+
+func set_quest_indicator(symbol: String) -> void:
+	if _quest_indicator == null:
+		return
+	_quest_indicator.text = symbol
+	_quest_indicator.visible = not symbol.is_empty()
+	_quest_indicator.add_theme_color_override("font_color", Color("#8de08d") if symbol == "?" else Color("#ffd84d"))
 
 
 func _build_sprite_frames() -> void:

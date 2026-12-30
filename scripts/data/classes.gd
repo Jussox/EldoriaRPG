@@ -20,15 +20,15 @@ const CLASSES := {
 	"Mago": {
 		"hp": -10, "mp": 30, "def": 0, "range": 160.0, "speed": 1.3, "basic": "INT", "power": "INT",
 		"info": "Daño mágico a distancia. Frágil y lento al atacar.",
-		"skill": {"name": "Bola de fuego", "level": 5, "mp": 15, "cd": 5.0, "mult": 2.4, "range": 220.0, "type": "dano"},
-		"tree_skill": {"name": "Nova ígnea", "level": 5, "mp": 22, "cd": 10.0, "mult": 1.6, "range": 130.0, "type": "area"},
+		"skill": {"name": "Bola de fuego", "level": 5, "mp": 15, "cd": 5.0, "mult": 2.4, "range": 220.0, "type": "dano", "dmg_type": "fuego", "proj": "circle", "color": "#ff7a33"},
+		"tree_skill": {"name": "Nova ígnea", "level": 5, "mp": 22, "cd": 10.0, "mult": 1.6, "range": 130.0, "type": "area", "dmg_type": "fuego"},
 		"passive": {"name": "Mente serena", "text": "+2 maná por segundo", "regen": 2.0},
 	},
 	"Arquero": {
 		"hp": 0, "mp": 10, "def": 0, "range": 220.0, "speed": 1.1, "basic": "DEX", "power": "DEX",
 		"info": "Ataca desde lejos. Defensa baja.",
-		"skill": {"name": "Disparo certero", "level": 5, "mp": 10, "cd": 4.0, "mult": 2.0, "range": 260.0, "type": "dano"},
-		"tree_skill": {"name": "Lluvia de flechas", "level": 5, "mp": 18, "cd": 9.0, "mult": 1.4, "range": 220.0, "type": "area"},
+		"skill": {"name": "Disparo certero", "level": 5, "mp": 10, "cd": 4.0, "mult": 2.0, "range": 260.0, "type": "dano", "dmg_type": "fisico", "proj": "arrow", "color": "#f0e2a8"},
+		"tree_skill": {"name": "Lluvia de flechas", "level": 5, "mp": 18, "cd": 9.0, "mult": 1.4, "range": 220.0, "type": "area", "dmg_type": "fisico", "proj": "arrow", "color": "#f0e2a8"},
 		"passive": {"name": "Ojo de halcón", "text": "+10% crítico", "crit": 0.10},
 	},
 	"Asesino": {
@@ -48,8 +48,8 @@ const CLASSES := {
 	"Invocador": {
 		"hp": 0, "mp": 20, "def": 0, "range": 150.0, "speed": 1.2, "basic": "INT", "power": "INT",
 		"info": "Magia espiritual. Invocaciones pendientes (etapa de mascotas).",
-		"skill": {"name": "Golpe espiritual", "level": 5, "mp": 12, "cd": 5.0, "mult": 2.0, "range": 180.0, "type": "dano"},
-		"tree_skill": {"name": "Estallido espiritual", "level": 5, "mp": 20, "cd": 9.0, "mult": 1.5, "range": 160.0, "type": "area"},
+		"skill": {"name": "Golpe espiritual", "level": 5, "mp": 12, "cd": 5.0, "mult": 2.0, "range": 180.0, "type": "dano", "dmg_type": "espiritual", "proj": "circle", "color": "#a97bff"},
+		"tree_skill": {"name": "Estallido espiritual", "level": 5, "mp": 20, "cd": 9.0, "mult": 1.5, "range": 160.0, "type": "area", "dmg_type": "espiritual"},
 		"passive": {"name": "Vínculo arcano", "text": "+30 maná máximo", "mp": 30},
 	},
 }

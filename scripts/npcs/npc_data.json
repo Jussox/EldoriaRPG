@@ -1,0 +1,50 @@
+[
+	{
+		"id": "mira",
+		"name": "Mira",
+		"role": "Posadera",
+		"position": {"x": 505, "y": 350},
+		"dialogue": "¡Bienvenido a Villa Roble! Si necesitas descansar, la posada siempre tiene una cama disponible.",
+		"color": "#9b5871"
+	},
+	{
+		"id": "alden",
+		"name": "Alden",
+		"role": "Alcalde",
+		"position": {"x": 965, "y": 440},
+		"dialogue": "Los animales están huyendo del Bosque Susurrante. Me preocupa que algo los esté asustando.",
+		"color": "#8d7447"
+	},
+	{
+		"id": "borin",
+		"name": "Borin",
+		"role": "Herrero",
+		"position": {"x": 380, "y": 820},
+		"dialogue": "Tráeme minerales de las cuevas y podré preparar equipo para tu aventura.",
+		"color": "#66717c"
+	},
+	{
+		"id": "elara",
+		"name": "Elara",
+		"role": "Herbolaria",
+		"position": {"x": 1255, "y": 350},
+		"dialogue": "Las hierbas silvestres crecen cerca del río. Ten cuidado al recolectarlas.",
+		"color": "#557d55"
+	},
+	{
+		"id": "tomas",
+		"name": "Tomás",
+		"role": "Anciano",
+		"position": {"x": 230, "y": 362},
+		"dialogue": "He vivido aquí toda mi vida. El bosque no siempre fue tan silencioso.",
+		"color": "#8a806a"
+	},
+	{
+		"id": "lia",
+		"name": "Lía",
+		"role": "Habitante",
+		"position": {"x": 730, "y": 480},
+		"dialogue": "¿Has visto a mi pequeña mascota? Desapareció cerca del bosque…",
+		"color": "#bd8b58"
+	}
+]

@@ -1,44 +1,56 @@
 extends Node2D
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/Player.tscn")
-const NPC_SCENE: PackedScene = preload("res://scenes/NPC.tscn")
-const ENEMY_SCENE: PackedScene = preload("res://scenes/Enemy.tscn")
 const QUEST_MANAGER_SCRIPT = preload("res://scripts/quest_manager.gd")
 const COMBAT_MANAGER_SCRIPT = preload("res://scripts/combat_manager.gd")
-const MAP_TEXTURE: Texture2D = preload("res://assets/map/villa_roble.png")
-const FRONT_TEXTURE: Texture2D = preload("res://assets/map/villa_roble_frente.png")
-const FOREST_TEXTURE: Texture2D = preload("res://assets/map/bosque.png")
-const FOREST_FRONT: Texture2D = preload("res://assets/map/bosque_frente.png")
-const Zonas = preload("res://scripts/zonas.gd")
 const INVENTORY = preload("res://scripts/inventory.gd")
 const INVENTORY_UI = preload("res://scripts/inventory_ui.gd")
 const SAVE = preload("res://scripts/save_manager.gd")
 const PROGRESSION = preload("res://scripts/progression/progression.gd")
 const HUD = preload("res://scripts/ui/hud.gd")
 const CHARACTER_UI = preload("res://scripts/ui/character_ui.gd")
-const FEET := 18
-const WORLD_SIZE := Vector2(1672.0, 941.0)
+const CLASS_MASTER_UI = preload("res://scripts/ui/class_master_ui.gd")
+const QUESTS_UI = preload("res://scripts/ui/quests_ui.gd")
+const PROFESSIONS_MANAGER_SCRIPT = preload("res://scripts/progression/profession_manager.gd")
+const PROFESSIONS_UI = preload("res://scripts/ui/professions_ui.gd")
+const PET_MANAGER_SCRIPT = preload("res://scripts/pets/pet_manager.gd")
+const PETS_UI = preload("res://scripts/ui/pets_ui.gd")
+const DAY_NIGHT_SCRIPT = preload("res://scripts/world/day_night.gd")
+const INTERIOR_MANAGER_SCRIPT = preload("res://scripts/world/interior_manager.gd")
+const NPC_MANAGER_SCRIPT = preload("res://scripts/npcs/npc_manager.gd")
+const ENEMY_SPAWNER_SCRIPT = preload("res://scripts/enemies/enemy_spawner.gd")
+const ZONE_MANAGER_SCRIPT = preload("res://scripts/world/zone_manager.gd")
+const INTERACTION_MANAGER_SCRIPT = preload("res://scripts/interaction_manager.gd")
+const START_SCREEN_SCRIPT = preload("res://scripts/ui/start_screen.gd")
 const SAVE_VERSION := 1
-const HERB_SPOTS: Array[Vector2] = [Vector2(240, 540), Vector2(1405, 190), Vector2(508, 530)]
-const HERB_RESPAWN_SECONDS := 60.0
+const DEFAULT_CHARACTER := {
+	"name": "Aventurero",
+	"gender": "Masculino",
+	"face": "Rostro 1",
+	"eyes": "Ojos 1",
+	"hair": "Corto",
+	"hair_color": "Castaño",
+	"skin_tone": "Claro",
+	"outfit": "Túnica",
+	"accessory": "Ninguno",
+}
 
 var player: CharacterBody2D
-var current_dialogue_npc: Node2D
-var day_number: int = 1
-var game_minutes: float = 8.0 * 60.0
-var message_timer: float = 0.0
-var herb_cooldowns: Array[float] = [0.0, 0.0, 0.0]
-var npcs: Array[Node2D] = []
-var enemies: Array[Node2D] = []
+var day_night: Node
+var npc_manager: Node
+var enemy_spawner: Node
+var zone_manager: Node2D
+var interior_manager: Node2D
+var interaction_manager: Node
+var enemies: Array[Node2D]:
+	get:
+		return enemy_spawner.enemies
 var quest_manager: Node
+var profession_manager: Node
+var pet_manager: Node
 var combat_manager: Node
-var clue_positions: Array[Vector2] = [Vector2(520, 270), Vector2(1080, 710), Vector2(1430, 260)]
-var clue_found: Array[bool] = [false, false, false]
 var experience: int = 0
 var gold: int = 0
-var in_forest: bool = false
-var zone_nodes: Array[Node] = []
-var dead_enemies: Array[String] = []
 var inventory: Node
 var inventory_ui: Node
 var progression: Node
@@ -47,14 +59,47 @@ var base_attack_cooldown: float
 var base_health: int
 var base_attack: int
 var test_feathers := false
+var character_data: Dictionary = DEFAULT_CHARACTER.duplicate(true)
+var character_name: String:
+	get:
+		var n := str(character_data.get("name", "Aventurero")).strip_edges()
+		return n if not n.is_empty() else "Aventurero"
+var _game_started: bool = false
+var _start_screen: CanvasLayer
 
 func _ready() -> void:
+	_start_screen = START_SCREEN_SCRIPT.new()
+	_start_screen.has_existing_save = SAVE.has_save()
+	_start_screen.continue_requested.connect(_on_continue_requested)
+	_start_screen.new_game_confirmed.connect(_on_new_game_confirmed)
+	add_child(_start_screen)
+
+func _on_continue_requested() -> void:
+	_start_screen.queue_free()
+	_start_screen = null
+	_start_game(SAVE.load_data(), {})
+
+func _on_new_game_confirmed(new_character: Dictionary) -> void:
+	if SAVE.has_save():
+		SAVE.archive_save_for_new_game()
+	_start_screen.queue_free()
+	_start_screen = null
+	_start_game({}, new_character)
+
+func _start_game(save_data: Dictionary, new_character: Dictionary) -> void:
+	_game_started = true
 	player = PLAYER_SCENE.instantiate()
 	add_child(player)
 	player.position = Vector2(850, 575)
 	quest_manager = QUEST_MANAGER_SCRIPT.new()
 	add_child(quest_manager)
 	quest_manager.quest_updated.connect(_refresh_quest_tracker)
+	profession_manager = PROFESSIONS_MANAGER_SCRIPT.new()
+	add_child(profession_manager)
+	pet_manager = PET_MANAGER_SCRIPT.new()
+	add_child(pet_manager)
+	day_night = DAY_NIGHT_SCRIPT.new()
+	add_child(day_night)
 	combat_manager = COMBAT_MANAGER_SCRIPT.new()
 	add_child(combat_manager)
 	combat_manager.register_player(player)
@@ -62,124 +107,125 @@ func _ready() -> void:
 	combat_manager.rewards_gained.connect(_on_rewards_gained)
 	player.health_changed.connect(_on_player_health_changed)
 	player.defeated.connect(_on_player_defeated)
-	_create_npcs()
+	npc_manager = NPC_MANAGER_SCRIPT.new()
+	add_child(npc_manager)
+	npc_manager.create_npcs(self)
+	enemy_spawner = ENEMY_SPAWNER_SCRIPT.new()
+	add_child(enemy_spawner)
+	enemy_spawner.setup(self, player, combat_manager)
+	enemy_spawner.enemy_killed.connect(_on_enemy_quest_killed)
+	interaction_manager = INTERACTION_MANAGER_SCRIPT.new()
+	add_child(interaction_manager)
+	interior_manager = INTERIOR_MANAGER_SCRIPT.new()
+	add_child(interior_manager)
+	interior_manager.setup(self)
+	zone_manager = ZONE_MANAGER_SCRIPT.new()
+	add_child(zone_manager)
+	zone_manager.setup(self, player, npc_manager, enemy_spawner, quest_manager, interaction_manager.clue_positions, interaction_manager.clue_found, interior_manager)
+	zone_manager.message_requested.connect(_show_message)
+	zone_manager.save_requested.connect(_save_game)
+	interaction_manager.setup(player, npc_manager, zone_manager, quest_manager)
+	interaction_manager.clues_changed.connect(zone_manager.queue_redraw)
+	interaction_manager.save_requested.connect(_save_game)
+	interaction_manager.sleep_requested.connect(_sleep_at_inn)
+	interaction_manager.quest_rewarded.connect(func(exp_reward: int, gold_reward: int):
+		experience += exp_reward
+		gold += gold_reward)
+	interaction_manager.pet_rewarded.connect(func(species_id: String):
+		if pet_manager != null:
+			var p: Dictionary = pet_manager.add_pet(species_id, "mision")
+			if not p.is_empty():
+				var sp_name := str(pet_manager.get_species(species_id).get("name", species_id))
+				_show_message("¡Obtuviste una mascota: %s!" % sp_name))
 
-	var save_data := SAVE.load_data()
+	if not new_character.is_empty():
+		character_data = _merge_character(new_character)
 	_load_game_data(save_data)
 	_setup_inventory(save_data)
-	_setup_combat_ui()
+	quest_manager.inventory = inventory
+	quest_manager.from_data(save_data)
+	profession_manager.from_data(save_data)
+	pet_manager.setup(self, player, combat_manager)
+	pet_manager.from_data(save_data)
+	interaction_manager.inventory = inventory
+	interaction_manager.progression = progression
+	interaction_manager.profession_manager = profession_manager
+	interaction_manager.day_night = day_night
+	interaction_manager.interior_manager = interior_manager
+	enemy_spawner.inventory = inventory
+	combat_manager.progression = progression
 	_setup_hud()
-	_apply_zone_state()
+	inventory.changed.connect(_refresh_npc_indicators)
+	quest_manager.quest_updated.connect(_refresh_npc_indicators)
+	day_night.time_changed.connect(func(_d, _h, _m): _refresh_npc_indicators())
+	interaction_manager.message_requested.connect(hud.show_message)
+	interaction_manager.message_hidden.connect(hud.hide_message)
+	zone_manager.zone_changed.connect(hud.set_zone_name)
+	zone_manager.hud_mode_changed.connect(hud.set_hud_mode)
+	zone_manager.zone_changed.connect(func(_z): pet_manager.on_zone_changed())
+	day_night.time_changed.connect(hud.set_time)
+	zone_manager.apply_zone_state()
 	_refresh_quest_tracker()
-	_update_day_label()
+	_refresh_npc_indicators()
+	day_night.emit_current()
 	if save_data.is_empty():
-		_show_message("¡Bienvenido a Villa Roble! Muévete con el joystick, interactúa con E y combate con ⚔.")
+		_show_message("¡Bienvenido a Villa Roble, %s! Muévete con el joystick, interactúa con E y combate con ⚔." % character_name)
+
+func _merge_character(raw: Dictionary) -> Dictionary:
+	var result := DEFAULT_CHARACTER.duplicate(true)
+	for k in DEFAULT_CHARACTER.keys():
+		if raw.has(k):
+			result[k] = raw[k]
+	var trimmed := str(result["name"]).strip_edges()
+	result["name"] = trimmed if not trimmed.is_empty() else "Aventurero"
+	return result
+
+func _sleep_at_inn() -> void:
+	if player.is_defeated:
+		return
+	player.health = player.max_health
+	player.health_changed.emit(player.health, player.max_health)
+	progression.mp = progression.max_mp()
+	day_night.sleep_until_morning()
+	_save_game()
+	_show_message("Has descansado en la posada. PV y PM recuperados. Día %d · 06:00." % day_night.day_number)
 
 func _load_game_data(data: Dictionary) -> void:
 	if data.is_empty():
-		_apply_zone_state()
+		zone_manager.apply_zone_state()
 		_refresh_quest_tracker()
-		_update_day_label()
 		return
 
-	in_forest = bool(data.get("in_forest", false))
+	zone_manager.in_forest = bool(data.get("in_forest", false))
 	var pos = data.get("position", data.get("player_position", null))
 	if pos is Dictionary:
 		player.position = Vector2(float(pos.get("x", 850.0)), float(pos.get("y", 575.0)))
 	elif pos is Array and pos.size() >= 2:
 		player.position = Vector2(float(pos[0]), float(pos[1]))
 
-	game_minutes = float(data.get("game_minutes", 8.0 * 60.0))
-	day_number = int(data.get("day_number", 1))
+	day_night.from_data(data)
+	interaction_manager.load_clues(data)
+	var saved_character = data.get("character", {})
+	if saved_character is Dictionary and not saved_character.is_empty():
+		character_data = _merge_character(saved_character)
 
-	var loaded_clues = data.get("clue_found", [])
-	if loaded_clues is Array and loaded_clues.size() == clue_found.size():
-		for i in range(clue_found.size()):
-			clue_found[i] = bool(loaded_clues[i])
-
-	var quest_data: Dictionary = data.get("quest", {})
-	var q_state = quest_data.get("state", data.get("quest_state", QUEST_MANAGER_SCRIPT.QuestState.NOT_STARTED))
-	quest_manager.state = int(q_state) as QUEST_MANAGER_SCRIPT.QuestState
-	var q_clues = quest_data.get("clues_found", data.get("clues_found", 0))
-	quest_manager.clues_found = int(q_clues)
-
-	_apply_zone_state()
+	quest_manager.from_data(data)
+	var saved_interior := str(data.get("current_interior", ""))
+	if not saved_interior.is_empty() and interior_manager.interiors.has(saved_interior):
+		interior_manager.enter(saved_interior)
+		player.position = interior_manager.validate_position(player.position)
+	zone_manager.apply_zone_state()
 	_refresh_quest_tracker()
-	_update_day_label()
 
-func _process(delta: float) -> void:
-	game_minutes += delta * (2.0 / 3.0)
-	if game_minutes >= 1440.0:
-		var days_elapsed := int(game_minutes / 1440.0)
-		game_minutes = fmod(game_minutes, 1440.0)
-		day_number += days_elapsed
-		_update_day_label()
-	var hour := int(game_minutes / 60.0)
-	var minute := int(game_minutes) % 60
-	if hud != null:
-		hud.set_time(day_number, hour, minute)
-	if message_timer > 0.0:
-		message_timer -= delta
-		if message_timer <= 0.0:
-			if hud != null:
-				hud.hide_message()
-			_reset_dialogue_npc_facing()
-	for i in range(herb_cooldowns.size()):
-		if herb_cooldowns[i] > 0.0:
-			herb_cooldowns[i] = maxf(0.0, herb_cooldowns[i] - delta)
-
-	_update_depth()
-	_check_exits()
-
-func _update_day_label() -> void:
-	if hud != null:
-		var hour := int(game_minutes / 60.0)
-		var minute := int(game_minutes) % 60
-		hud.set_time(day_number, hour, minute)
-
-func _update_depth() -> void:
-	player.z_index = int(player.position.y) + FEET
-	for npc in npcs:
-		npc.z_index = int(npc.position.y) + FEET
-	for enemy in enemies:
-		if is_instance_valid(enemy):
-			enemy.z_index = int(enemy.position.y) + 12
-
-func _check_exits() -> void:
-	var p: Vector2 = player.position
-	if not in_forest and p.x > 1645.0 and p.y > 370.0 and p.y < 475.0:
-		_change_zone(true, Vector2(70, p.y))
-	elif in_forest and p.x < 25.0 and p.y > 360.0 and p.y < 500.0:
-		_change_zone(false, Vector2(1600, clampf(p.y, 385.0, 455.0)))
-
-func _change_zone(to_forest: bool, spawn: Vector2) -> void:
-	in_forest = to_forest
-	player.position = spawn
-	_apply_zone_state()
-	_show_message("Entras al Bosque Susurrante. ¡Cuidado con las criaturas!" if in_forest else "Vuelves a Villa Roble.")
-	_save_game()
-
-func _apply_zone_state() -> void:
-	var camera := player.get_node_or_null("Camera2D") as Camera2D
-	if camera:
-		camera.reset_smoothing()
-	for enemy in enemies:
-		if is_instance_valid(enemy):
-			enemy.remove_from_group("enemies")
-			enemy.queue_free()
-	enemies.clear()
-	for npc in npcs:
-		npc.visible = not in_forest
-		npc.process_mode = Node.PROCESS_MODE_DISABLED if in_forest else Node.PROCESS_MODE_INHERIT
-	_build_zone()
-	if in_forest:
-		_create_enemies()
-	if hud != null:
-		hud.set_zone_name("Bosque Susurrante" if in_forest else "Villa Roble")
-	queue_redraw()
+func _refresh_npc_indicators() -> void:
+	if npc_manager == null or quest_manager == null:
+		return
+	var lvl: int = progression.level() if progression != null else 1
+	var day: int = day_night.day_number if day_night != null else 1
+	npc_manager.refresh_quest_indicators(quest_manager, lvl, day)
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if _has_open_window():
+	if not _game_started or _has_open_window():
 		return
 	if event.is_action_pressed("interact"):
 		_interact()
@@ -192,225 +238,59 @@ func _has_open_window() -> bool:
 			return true
 	return false
 
-func _build_zone() -> void:
-	for node in zone_nodes:
-		node.queue_free()
-	zone_nodes.clear()
-	var front: Texture2D = FOREST_FRONT if in_forest else FRONT_TEXTURE
-	var objects: Array = Zonas.BOSQUE_FRENTE if in_forest else Zonas.PUEBLO_FRENTE
-	for data in objects:
-		var sprite := Sprite2D.new()
-		sprite.texture = front
-		sprite.region_enabled = true
-		sprite.region_rect = data[0]
-		sprite.centered = false
-		sprite.position = data[0].position
-		sprite.z_index = data[1]
-		add_child(sprite)
-		zone_nodes.append(sprite)
-	if not in_forest:
-		for r in Zonas.PUEBLO_RECTS:
-			_add_rect_obstacle(r.get_center(), r.size)
-	for c in (Zonas.BOSQUE_CIRCULOS if in_forest else Zonas.PUEBLO_CIRCULOS):
-		_add_circle_obstacle(Vector2(c.x, c.y), c.z)
-
-func _add_rect_obstacle(center: Vector2, size: Vector2) -> void:
-	var body := StaticBody2D.new()
-	body.position = center
-	var collision := CollisionShape2D.new()
-	var shape := RectangleShape2D.new()
-	shape.size = size
-	collision.shape = shape
-	body.add_child(collision)
-	add_child(body)
-	zone_nodes.append(body)
-
-func _add_circle_obstacle(center: Vector2, radius: float) -> void:
-	var body := StaticBody2D.new()
-	body.position = center
-	var collision := CollisionShape2D.new()
-	var shape := CircleShape2D.new()
-	shape.radius = radius
-	collision.shape = shape
-	body.add_child(collision)
-	add_child(body)
-	zone_nodes.append(body)
-
-func _create_npcs() -> void:
-	var npc_data := [
-		{"id": "mira", "name": "Mira", "role": "Posadera", "position": Vector2(505, 350), "dialogue": "¡Bienvenido a Villa Roble! Si necesitas descansar, la posada siempre tiene una cama disponible.", "color": Color("#9b5871")},
-		{"id": "alden", "name": "Alden", "role": "Alcalde", "position": Vector2(965, 440), "dialogue": "Los animales están huyendo del Bosque Susurrante. Me preocupa que algo los esté asustando.", "color": Color("#8d7447")},
-		{"id": "borin", "name": "Borin", "role": "Herrero", "position": Vector2(380, 820), "dialogue": "Tráeme minerales de las cuevas y podré preparar equipo para tu aventura.", "color": Color("#66717c")},
-		{"id": "elara", "name": "Elara", "role": "Herbolaria", "position": Vector2(1255, 350), "dialogue": "Las hierbas silvestres crecen cerca del río. Ten cuidado al recolectarlas.", "color": Color("#557d55")},
-		{"id": "tomas", "name": "Tomás", "role": "Anciano", "position": Vector2(230, 362), "dialogue": "He vivido aquí toda mi vida. El bosque no siempre fue tan silencioso.", "color": Color("#8a806a")},
-		{"id": "lia", "name": "Lía", "role": "Habitante", "position": Vector2(730, 480), "dialogue": "¿Has visto a mi pequeña mascota? Desapareció cerca del bosque…", "color": Color("#bd8b58")}
-	]
-	for data in npc_data:
-		var npc = NPC_SCENE.instantiate()
-		npc.set("npc_id", data["id"])
-		npc.set("display_name", data["name"])
-		npc.set("role", data["role"])
-		npc.set("dialogue", data["dialogue"])
-		npc.set("outfit_color", data["color"])
-		npc.position = data["position"]
-		add_child(npc)
-		npcs.append(npc)
-
-func _create_enemies() -> void:
-	var spawn_data := [
-		{"name": "Slime verde", "position": Vector2(580, 260), "color": Color("#79c943"), "health": 30, "damage": 5, "exp": 8, "gold": 2},
-		{"name": "Slime azul", "position": Vector2(1040, 660), "color": Color("#48b9e8"), "health": 36, "damage": 6, "exp": 10, "gold": 3},
-		{"name": "Conejo salvaje", "position": Vector2(1420, 300), "color": Color("#d7d0c6"), "health": 24, "damage": 4, "exp": 7, "gold": 1}
-	]
-	for data in spawn_data:
-		if dead_enemies.has(data["name"]) or enemies.any(func(e): return is_instance_valid(e) and e.enemy_name == data["name"]):
-			continue
-		var enemy = ENEMY_SCENE.instantiate()
-		enemy.enemy_name = data["name"]
-		enemy.behavior = {"Slime azul": "pasivo", "Conejo salvaje": "huidizo"}.get(data["name"], "agresivo")
-		enemy.position = data["position"]
-		enemy.body_color = data["color"]
-		enemy.max_health = data["health"]
-		enemy.attack_damage = data["damage"]
-		enemy.experience_reward = data["exp"]
-		enemy.gold_reward = data["gold"]
-		enemy.target = player
-		enemy.defeated.connect(combat_manager.on_enemy_defeated)
-		enemy.defeated.connect(_on_enemy_killed)
-		add_child(enemy)
-		enemies.append(enemy)
-
-func _on_enemy_killed(enemy: EldoriaEnemy, _exp: int, _gold: int) -> void:
-	dead_enemies.append(enemy.enemy_name)
-
-func _draw() -> void:
-	draw_texture_rect(FOREST_TEXTURE if in_forest else MAP_TEXTURE, Rect2(Vector2.ZERO, WORLD_SIZE), false)
-	if in_forest and quest_manager != null and quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
-		for i in range(clue_positions.size()):
-			if not clue_found[i]:
-				draw_circle(clue_positions[i], 13.0, Color("#d8c56b"))
-				draw_circle(clue_positions[i], 6.0, Color("#fff0a8"))
-
 func _interact() -> void:
-	var p: Vector2 = player.position
-	var nearest_npc: Node2D = null
-	var nearest_distance := 80.0
-	if in_forest:
-		if not _try_investigation_clue(p):
-			_show_message("No hay nada con lo que interactuar cerca.")
-		return
-	for npc in npcs:
-		var distance := p.distance_to(npc.position)
-		if distance < nearest_distance:
-			nearest_distance = distance
-			nearest_npc = npc
-	if nearest_npc != null:
-		if nearest_npc.has_method("face_player"):
-			nearest_npc.face_player(player.global_position)
-		if str(nearest_npc.get("npc_id")) == "alden":
-			_interact_with_alden()
-		else:
-			_show_npc_message(str(nearest_npc.get("npc_id")), str(nearest_npc.get("display_name")), str(nearest_npc.get("dialogue")))
-	elif _try_investigation_clue(p):
-		pass
-	elif _nearest_herb_spot(p) != -1:
-		var herb_index := _nearest_herb_spot(p)
-		if herb_cooldowns[herb_index] > 0.0:
-			_show_message("Esta hierba aún está creciendo. Vuelve en %d s." % ceili(herb_cooldowns[herb_index]))
-		else:
-			herb_cooldowns[herb_index] = HERB_RESPAWN_SECONDS
-			inventory.add("hierba", 1)
-			_show_message("Hierba silvestre ×1 añadida. Total: %d" % inventory.count("hierba"))
-	elif p.distance_to(Vector2(1255, 325)) < 100.0:
-		_show_message("Tienda general: aquí podrás comprar pociones y provisiones.")
-	elif p.distance_to(Vector2(1248, 830)) < 100.0:
-		_show_message("Alcaldía: el bosque está inquieto. Pronto necesitaremos ayuda.")
-	else:
-		_show_message("No hay nada con lo que interactuar cerca.")
-
-func _nearest_herb_spot(p: Vector2) -> int:
-	for i in range(HERB_SPOTS.size()):
-		if p.distance_to(HERB_SPOTS[i]) < 75.0:
-			return i
-	return -1
-
-func _interact_with_alden() -> void:
-	if quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.NOT_STARTED:
-		quest_manager.start_forest_investigation()
-		_show_npc_message("alden", "Alden", "Algo está asustando a los animales. Busca tres rastros extraños en el bosque, cruzando el puente del este y vuelve a contarme qué encontraste.")
-		_save_game()
-	elif quest_manager.can_complete():
-		if quest_manager.complete_forest_investigation():
-			experience += quest_manager.experience_reward
-			gold += quest_manager.gold_reward
-			_show_npc_message("alden", "Alden", "Esto confirma mis sospechas. Gracias por ayudar al pueblo. Misión completada: +50 EXP, +25 oro.")
-			_save_game()
-	elif quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
-		_show_npc_message("alden", "Alden", "Busca tres rastros extraños en el bosque, cruzando el puente del este. Después vuelve conmigo.")
-	else:
-		_show_npc_message("alden", "Alden", "El pueblo te agradece tu ayuda. Mantente alerta, viajero.")
+	interaction_manager.interact()
 
 func get_interact_context() -> Dictionary:
-	if player == null:
-		return {"enabled": false, "label": "Interactuar"}
-	var p: Vector2 = player.position
-	if in_forest:
-		if quest_manager != null and quest_manager.state == QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
-			for i in range(clue_positions.size()):
-				if not clue_found[i] and p.distance_to(clue_positions[i]) <= 65.0:
-					return {"enabled": true, "label": "Examinar"}
-		return {"enabled": false, "label": "Interactuar"}
-	for npc in npcs:
-		if p.distance_to(npc.position) < 80.0:
-			return {"enabled": true, "label": "Hablar"}
-	if _nearest_herb_spot(p) != -1:
-		return {"enabled": true, "label": "Recoger"}
-	if p.distance_to(Vector2(1255, 325)) < 100.0 or p.distance_to(Vector2(1248, 830)) < 100.0:
-		return {"enabled": true, "label": "Examinar"}
-	return {"enabled": false, "label": "Interactuar"}
-
-func _show_npc_message(npc_id: String, npc_name: String, message: String) -> void:
-	# A generic message closes the previous speaker before opening this dialogue.
-	_reset_dialogue_npc_facing()
-	var portrait_path := "res://assets/characters/npcs/%s/portrait_256.png" % npc_id.to_lower()
-	var portrait := load(portrait_path) as Texture2D
-	_show_message("%s: «%s»" % [npc_name, message], portrait)
-	# _show_message resets any previous speaker, so assign the current one afterwards.
-	for npc in npcs:
-		if str(npc.get("npc_id")) == npc_id.to_lower():
-			current_dialogue_npc = npc
-			if npc.has_method("face_player"):
-				npc.face_player(player.global_position)
-			break
-
-func _reset_dialogue_npc_facing() -> void:
-	if current_dialogue_npc != null and is_instance_valid(current_dialogue_npc):
-		if current_dialogue_npc.has_method("return_to_default"):
-			current_dialogue_npc.return_to_default()
-	current_dialogue_npc = null
-
-func _try_investigation_clue(p: Vector2) -> bool:
-	if not in_forest or quest_manager.state != QUEST_MANAGER_SCRIPT.QuestState.ACTIVE:
-		return false
-	for i in range(clue_positions.size()):
-		if not clue_found[i] and p.distance_to(clue_positions[i]) <= 65.0:
-			clue_found[i] = true
-			quest_manager.register_clue()
-			_show_message("Encontraste un rastro extraño (%d/3). Parece que algo grande pasó por aquí." % quest_manager.clues_found)
-			queue_redraw()
-			_save_game()
-			return true
-	return false
+	return interaction_manager.get_context()
 
 func _refresh_quest_tracker() -> void:
 	if hud != null:
 		hud.set_quest_text(quest_manager.get_tracker_text())
-	queue_redraw()
+	if zone_manager != null:
+		zone_manager.queue_redraw()
 
 func _on_rewards_gained(exp_reward: int, gold_reward: int) -> void:
 	experience += exp_reward
 	gold += gold_reward
-	inventory.add("gel")  # botín provisional
+
+func _on_enemy_quest_killed(enemy: EldoriaEnemy) -> void:
+	if quest_manager != null:
+		quest_manager.on_enemy_killed(enemy.enemy_name, enemy.family)
+	if pet_manager != null:
+		if pet_manager.grant_active_exp(enemy.experience_reward):
+			var ap: Dictionary = pet_manager.get_active_pet()
+			var sp_name := str(pet_manager.get_species(str(ap.get("species", ""))).get("name", "Mascota"))
+			_show_message("¡Tu mascota %s subió al nivel %d!" % [sp_name, int(ap.get("level", 1))])
+		if not enemy.pet_drop.is_empty():
+			var drop_sp := str(enemy.pet_drop.get("species", ""))
+			var drop_ch := float(enemy.pet_drop.get("chance", 0.0))
+			if not drop_sp.is_empty() and randf() <= drop_ch:
+				var added: Dictionary = pet_manager.add_pet(drop_sp, "jefe")
+				if not added.is_empty():
+					var boss_pet_name := str(pet_manager.get_species(drop_sp).get("name", drop_sp))
+					_show_message("¡El jefe soltó una mascota: %s!" % boss_pet_name)
+	_save_game()
+
+func try_capture_target() -> void:
+	if pet_manager == null or combat_manager == null:
+		return
+	var res: Dictionary = pet_manager.try_capture(combat_manager.current_target)
+	if bool(res.get("ok", false)):
+		_save_game()
+		_show_message("¡Capturaste un %s!" % str(res.get("name", "Slime")))
+	else:
+		_show_message(str(res.get("reason", "No se pudo capturar.")))
+
+func hatch_egg_item(item_id: String) -> void:
+	if pet_manager == null or inventory == null:
+		return
+	var res: Dictionary = pet_manager.hatch_egg(item_id, inventory)
+	if bool(res.get("ok", false)):
+		_save_game()
+		_show_message("¡Del huevo nació un %s!" % str(res.get("name", "Dragón pequeño")))
+	else:
+		_show_message(str(res.get("reason", "No se pudo eclosionar.")))
 
 func _on_player_health_changed(_current: int, _maximum: int) -> void:
 	pass
@@ -423,9 +303,7 @@ func _on_player_defeated() -> void:
 func _show_message(message: String, portrait: Texture2D = null) -> void:
 	if hud == null:
 		return
-	_reset_dialogue_npc_facing()
-	hud.show_message(message, portrait)
-	message_timer = 5.0
+	interaction_manager.show_message(message, portrait)
 
 func _setup_inventory(data: Dictionary = {}) -> void:
 	inventory = INVENTORY.new()
@@ -455,6 +333,8 @@ func _setup_inventory(data: Dictionary = {}) -> void:
 	inventory_ui = INVENTORY_UI.new()
 	inventory_ui.inv = inventory
 	inventory_ui.player = player
+	inventory_ui.game = self
+	inventory_ui.progression = progression
 	add_child(inventory_ui)
 	inventory.changed.connect(_apply_equipment)
 	progression.changed.connect(_apply_equipment)
@@ -483,6 +363,7 @@ func _on_leveled_up(new_level: int) -> void:
 func _save_game() -> void:
 	var save_dict := {
 		"save_version": SAVE_VERSION,
+		"character": character_data,
 		"inventory": inventory.to_data() if inventory != null else {},
 		"experience": experience,
 		"gold": gold,
@@ -492,66 +373,81 @@ func _save_game() -> void:
 			"state": quest_manager.state if quest_manager != null else 0,
 			"clues_found": quest_manager.clues_found if quest_manager != null else 0,
 		},
+		"quests": quest_manager.to_data() if quest_manager != null else {},
+		"professions": profession_manager.to_data() if profession_manager != null else {},
+		"pets": pet_manager.to_data() if pet_manager != null else {},
 		"clues_found": quest_manager.clues_found if quest_manager != null else 0,
-		"clue_found": clue_found,
-		"in_forest": in_forest,
+		"clue_found": interaction_manager.clue_found if interaction_manager != null else [false, false, false],
+		"in_forest": zone_manager.in_forest if zone_manager != null else false,
+		"current_interior": interior_manager.current_id if interior_manager != null else "",
 		"position": {
 			"x": player.position.x if player != null else 850.0,
 			"y": player.position.y if player != null else 575.0,
 		},
-		"game_minutes": game_minutes,
-		"day_number": day_number,
 	}
+	save_dict.merge(day_night.to_data() if day_night != null else {"game_minutes": 8.0 * 60.0, "day_number": 1})
 	SAVE.save(save_dict)
 
 func _notification(what: int) -> void:
-	if inventory != null and what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_GO_BACK_REQUEST]:
+	if _game_started and inventory != null and what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_GO_BACK_REQUEST]:
 		_save_game()
-
-func _setup_combat_ui() -> void:
-	var timer := Timer.new()  # reaparición provisional de monstruos
-	timer.wait_time = 30.0
-	timer.autostart = true
-	timer.timeout.connect(func():
-		dead_enemies.clear()
-		if in_forest:
-			_create_enemies())
-	add_child(timer)
 
 func _revive(to_town: bool) -> void:
 	if hud != null:
 		hud.hide_revive()
 	player.is_defeated = false
+	if player.has_method("clear_statuses"):
+		player.clear_statuses()
 	player.health = player.max_health
 	player.hurt_cooldown = 3.0
 	player.health_changed.emit(player.health, player.max_health)
 	if to_town:
-		if in_forest:
-			_change_zone(false, Vector2(850, 575))
+		if zone_manager.in_forest:
+			zone_manager.change_zone(false, Vector2(850, 575))
 		else:
 			player.position = Vector2(850, 575)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _has_open_window():
+	if not _game_started or _has_open_window():
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		_select_enemy_at(get_global_mouse_position())
+		enemy_spawner.select_at(get_global_mouse_position())
 	elif event is InputEventScreenTouch and event.pressed and event.index > 0:  # segundo dedo
-		_select_enemy_at(get_canvas_transform().affine_inverse() * event.position)
-
-func _select_enemy_at(point: Vector2) -> void:
-	for enemy in enemies:
-		if is_instance_valid(enemy) and enemy.position.distance_to(point) < 32.0:
-			combat_manager.select(enemy)
-			return
+		enemy_spawner.select_at(get_canvas_transform().affine_inverse() * event.position)
 
 func _setup_hud() -> void:
 	var character := CHARACTER_UI.new()
 	character.progression = progression
 	add_child(character)
+	var class_master := CLASS_MASTER_UI.new()
+	class_master.progression = progression
+	class_master.inventory = inventory
+	class_master.game = self
+	add_child(class_master)
+	interaction_manager.class_master_requested.connect(class_master.open_window)
+	var quests_ui := QUESTS_UI.new()
+	quests_ui.quest_manager = quest_manager
+	quests_ui.progression = progression
+	quests_ui.day_night = day_night
+	quests_ui.game = self
+	add_child(quests_ui)
+	var professions_ui := PROFESSIONS_UI.new()
+	professions_ui.profession_manager = profession_manager
+	professions_ui.inventory = inventory
+	professions_ui.game = self
+	add_child(professions_ui)
+	interaction_manager.station_requested.connect(professions_ui.open_station)
+	var pets_ui := PETS_UI.new()
+	pets_ui.pet_manager = pet_manager
+	pets_ui.inventory = inventory
+	pets_ui.game = self
+	add_child(pets_ui)
 	hud = HUD.new()
 	hud.game = self
 	hud.progression = progression
 	hud.inventory_ui = inventory_ui
 	hud.character_ui = character
+	hud.quests_ui = quests_ui
+	hud.professions_ui = professions_ui
+	hud.pets_ui = pets_ui
 	add_child(hud)
