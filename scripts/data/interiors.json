@@ -4,16 +4,16 @@
 		"background": "res://assets/interiors/posada/fondo.png",
 		"scale": 0.574,
 		"size": {"x": 960, "y": 540},
-		"entrance": {"x": 505, "y": 318, "radius": 44},
-		"exit_spawn": {"x": 505, "y": 355},
-		"enter_spawn": {"x": 480, "y": 465},
-		"exit_door": {"x": 480, "y": 518, "radius": 40},
+		"entrance": {"x": 505, "y": 318, "radius": 32},
+		"exit_spawn": {"x": 505, "y": 368},
+		"enter_spawn": {"x": 480, "y": 440},
+		"exit_door": {"x": 480, "y": 498, "radius": 48},
 		"walls": [
 			{"x": 0, "y": 0, "w": 960, "h": 124},
 			{"x": 0, "y": 0, "w": 86, "h": 540},
 			{"x": 874, "y": 0, "w": 86, "h": 540},
-			{"x": 0, "y": 514, "w": 434, "h": 26},
-			{"x": 526, "y": 514, "w": 434, "h": 26}
+			{"x": 0, "y": 518, "w": 434, "h": 22},
+			{"x": 526, "y": 518, "w": 434, "h": 22}
 		],
 		"furniture": [
 			{

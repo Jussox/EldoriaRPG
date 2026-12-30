@@ -173,6 +173,20 @@ func is_npc_inside_any(npc_id: String) -> bool:
 func current_size() -> Vector2:
 	return _bg_size
 
+func validate_position(pos: Vector2) -> Vector2:
+	if not is_inside():
+		return pos
+	var sp: Dictionary = current_def().get("enter_spawn", {"x": 480, "y": 440})
+	var fallback := Vector2(float(sp.get("x", 480)), float(sp.get("y", 440)))
+	if pos.x < 96.0 or pos.x > _bg_size.x - 96.0 or pos.y < 130.0 or pos.y > _bg_size.y - 46.0:
+		return fallback
+	for w in current_def().get("walls", []):
+		if w is Dictionary:
+			var r := Rect2(float(w.get("x", 0)), float(w.get("y", 0)), float(w.get("w", 0)), float(w.get("h", 0)))
+			if r.grow(10.0).has_point(pos):
+				return fallback
+	return pos
+
 func _draw() -> void:
 	if not is_inside():
 		return

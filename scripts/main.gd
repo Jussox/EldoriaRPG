@@ -212,6 +212,7 @@ func _load_game_data(data: Dictionary) -> void:
 	var saved_interior := str(data.get("current_interior", ""))
 	if not saved_interior.is_empty() and interior_manager.interiors.has(saved_interior):
 		interior_manager.enter(saved_interior)
+		player.position = interior_manager.validate_position(player.position)
 	zone_manager.apply_zone_state()
 	_refresh_quest_tracker()
 
