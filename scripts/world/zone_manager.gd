@@ -91,9 +91,15 @@ func change_zone(to_forest: bool, spawn: Vector2) -> void:
 
 func apply_zone_state() -> void:
 	var camera := _player.get_node_or_null("Camera2D") as Camera2D
-	if camera:
-		camera.reset_smoothing()
 	var inside: bool = _interior_manager != null and _interior_manager.is_inside()
+	if camera:
+		var limit_size: Vector2 = _interior_manager.current_size() if inside else WORLD_SIZE
+		camera.zoom = Vector2.ONE
+		camera.limit_left = 0
+		camera.limit_top = 0
+		camera.limit_right = int(limit_size.x)
+		camera.limit_bottom = int(limit_size.y)
+		camera.reset_smoothing()
 	if inside:
 		_enemy_spawner.sync_zone(false)
 		_npc_manager.set_active(false, _interior_manager)

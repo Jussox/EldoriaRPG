@@ -2,34 +2,35 @@
 	"posada": {
 		"name": "Posada de Villa Roble",
 		"background": "res://assets/interiors/posada/fondo.png",
-		"size": {"x": 1672, "y": 941},
+		"scale": 0.574,
+		"size": {"x": 960, "y": 540},
 		"entrance": {"x": 505, "y": 318, "radius": 44},
 		"exit_spawn": {"x": 505, "y": 355},
-		"enter_spawn": {"x": 836, "y": 820},
-		"exit_door": {"x": 836, "y": 905, "radius": 52},
+		"enter_spawn": {"x": 480, "y": 465},
+		"exit_door": {"x": 480, "y": 518, "radius": 40},
 		"walls": [
-			{"x": 0, "y": 0, "w": 1672, "h": 215},
-			{"x": 0, "y": 0, "w": 150, "h": 941},
-			{"x": 1522, "y": 0, "w": 150, "h": 941},
-			{"x": 0, "y": 895, "w": 756, "h": 46},
-			{"x": 916, "y": 895, "w": 756, "h": 46}
+			{"x": 0, "y": 0, "w": 960, "h": 124},
+			{"x": 0, "y": 0, "w": 86, "h": 540},
+			{"x": 874, "y": 0, "w": 86, "h": 540},
+			{"x": 0, "y": 514, "w": 434, "h": 26},
+			{"x": 526, "y": 514, "w": 434, "h": 26}
 		],
 		"furniture": [
 			{
 				"id": "horno_posada",
 				"texture": "res://assets/interiors/posada/horno.png",
-				"x": 836,
-				"y": 240,
-				"scale": 0.4,
-				"collision_size": {"w": 86, "h": 34},
-				"collision_offset_y": 60,
+				"x": 480,
+				"y": 140,
+				"scale": 0.25,
+				"collision_size": {"w": 54, "h": 22},
+				"collision_offset_y": 38,
 				"station_id": "cocinero",
-				"interact_radius": 95
+				"interact_radius": 75
 			}
 		],
 		"npcs": [
-			{"id": "mira", "x": 560, "y": 360}
+			{"id": "mira", "x": 322, "y": 210}
 		],
-		"sleep_spot": {"x": 300, "y": 350, "radius": 65, "label": "Dormir (Cama provisional)"}
+		"sleep_spot": {"x": 180, "y": 205, "radius": 52, "label": "Dormir (Cama provisional)"}
 	}
 }

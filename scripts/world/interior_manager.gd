@@ -13,6 +13,7 @@ var _world_parent: Node2D
 func _ready() -> void:
 	z_index = -100
 	z_as_relative = false
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_load_definitions()
 
 func _load_definitions() -> void:
@@ -66,8 +67,14 @@ func _build_current() -> void:
 	var bg_path := str(d.get("background", ""))
 	if not bg_path.is_empty() and ResourceLoader.exists(bg_path):
 		_bg_texture = load(bg_path) as Texture2D
-	var sz: Dictionary = d.get("size", {"x": 1672, "y": 941})
-	_bg_size = Vector2(float(sz.get("x", 1672)), float(sz.get("y", 941)))
+	var bg_scale := float(d.get("scale", 1.0))
+	if d.has("size"):
+		var sz: Dictionary = d.get("size", {"x": 960, "y": 540})
+		_bg_size = Vector2(float(sz.get("x", 960)), float(sz.get("y", 540)))
+	elif _bg_texture != null:
+		_bg_size = _bg_texture.get_size() * bg_scale
+	else:
+		_bg_size = Vector2(960, 540) * bg_scale
 
 	# Colisiones de paredes
 	for w in d.get("walls", []):
@@ -162,6 +169,9 @@ func is_npc_inside_any(npc_id: String) -> bool:
 			if n is Dictionary and str(n.get("id", "")) == npc_id:
 				return true
 	return false
+
+func current_size() -> Vector2:
+	return _bg_size
 
 func _draw() -> void:
 	if not is_inside():
