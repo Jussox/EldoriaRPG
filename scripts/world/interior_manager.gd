@@ -42,6 +42,11 @@ func hud_mode() -> String:
 		return "exterior"
 	return str(current_def().get("hud_mode", "interior"))
 
+func character_scale() -> float:
+	if not is_inside():
+		return 1.0
+	return float(current_def().get("character_scale", 1.0))
+
 func enter(interior_id: String, custom_spawn: Variant = null) -> Vector2:
 	if not interiors.has(interior_id):
 		return Vector2.ZERO
@@ -62,6 +67,9 @@ func exit_to_exterior(custom_spawn: Variant = null) -> Vector2:
 func clear() -> void:
 	for n in _nodes:
 		if is_instance_valid(n):
+			if n is CollisionObject2D:
+				n.collision_layer = 0
+				n.collision_mask = 0
 			n.queue_free()
 	_nodes.clear()
 	_bg_texture = null
@@ -78,9 +86,10 @@ func _build_current() -> void:
 
 	if _bg_texture != null:
 		var tex_size := _bg_texture.get_size()
-		var factor := minf(VIEWPORT_SIZE.x / maxf(1.0, tex_size.x), VIEWPORT_SIZE.y / maxf(1.0, tex_size.y))
-		var drawn := tex_size * factor
-		var offset := (VIEWPORT_SIZE - drawn) * 0.5
+		var base_factor := minf(VIEWPORT_SIZE.x / maxf(1.0, tex_size.x), VIEWPORT_SIZE.y / maxf(1.0, tex_size.y))
+		var room_scale := float(d.get("room_scale", 1.0))
+		var drawn := (tex_size * base_factor * room_scale).round()
+		var offset := ((VIEWPORT_SIZE - drawn) * 0.5).round()
 		_bg_rect = Rect2(offset, drawn)
 	else:
 		_bg_rect = Rect2(Vector2.ZERO, VIEWPORT_SIZE)

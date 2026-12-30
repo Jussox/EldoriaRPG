@@ -2,99 +2,102 @@
 	"posada": {
 		"name": "Posada de Villa Roble",
 		"background": "res://assets/interiors/posada/fondo.png",
-		"hud_mode": "interior",
+		"room_scale": 0.8,
+		"character_scale": 1.25,
 		"entrance": {"x": 505, "y": 318, "radius": 32},
-		"enter_spawn": {"x": 480, "y": 465},
-		"walk_bounds": {"x1": 68, "y1": 150, "x2": 892, "y2": 508},
+		"enter_spawn": {"x": 480, "y": 426},
+		"walk_bounds": {"x1": 150, "y1": 174, "x2": 810, "y2": 462},
 		"walls": [
-			{"x": 0, "y": 0, "w": 960, "h": 155},
-			{"x": 0, "y": 0, "w": 66, "h": 540},
-			{"x": 894, "y": 0, "w": 66, "h": 540},
-			{"x": 0, "y": 506, "w": 438, "h": 34},
-			{"x": 522, "y": 506, "w": 438, "h": 34},
-			{"x": 250, "y": 195, "w": 220, "h": 44},
-			{"x": 118, "y": 280, "w": 134, "h": 102},
-			{"x": 616, "y": 280, "w": 138, "h": 102}
+			{"x": 0, "y": 0, "w": 960, "h": 178},
+			{"x": 0, "y": 0, "w": 148, "h": 540},
+			{"x": 812, "y": 0, "w": 148, "h": 540},
+			{"x": 0, "y": 460, "w": 446, "h": 80},
+			{"x": 514, "y": 460, "w": 446, "h": 80},
+			{"x": 296, "y": 210, "w": 176, "h": 26},
+			{"x": 192, "y": 286, "w": 104, "h": 74},
+			{"x": 590, "y": 286, "w": 106, "h": 74}
 		],
 		"portals": [
 			{
 				"type": "walk",
 				"x": 480,
-				"y": 516,
-				"radius": 34,
+				"y": 468,
+				"radius": 28,
 				"target": "exterior",
 				"spawn": {"x": 505, "y": 368},
 				"message": "Sales a Villa Roble."
 			},
 			{
 				"type": "walk",
-				"x": 168,
-				"y": 182,
-				"radius": 28,
+				"x": 230,
+				"y": 198,
+				"radius": 24,
 				"target": "posada_pasillo",
-				"spawn": {"x": 830, "y": 425},
+				"spawn": {"x": 760, "y": 394},
 				"message": "Subes al pasillo de la posada."
 			}
 		],
 		"stations": [
-			{"id": "cocinero", "x": 480, "y": 175, "radius": 65, "label": "Cocinar"}
+			{"id": "cocinero", "x": 480, "y": 194, "radius": 54, "label": "Cocinar"}
 		],
 		"npcs": [
-			{"id": "mira", "x": 360, "y": 172}
+			{"id": "mira", "x": 384, "y": 192}
 		]
 	},
 	"posada_pasillo": {
 		"name": "Pasillo de la Posada",
 		"background": "res://assets/interiors/posada/pasillo.png",
+		"room_scale": 0.8,
+		"character_scale": 1.25,
 		"hud_mode": "pasillo",
-		"enter_spawn": {"x": 830, "y": 425},
-		"walk_bounds": {"x1": 52, "y1": 165, "x2": 908, "y2": 485},
+		"enter_spawn": {"x": 760, "y": 394},
+		"walk_bounds": {"x1": 138, "y1": 186, "x2": 822, "y2": 442},
 		"walls": [
-			{"x": 0, "y": 0, "w": 960, "h": 165},
-			{"x": 0, "y": 0, "w": 52, "h": 540},
-			{"x": 908, "y": 0, "w": 52, "h": 540},
-			{"x": 0, "y": 230, "w": 750, "h": 310},
-			{"x": 0, "y": 486, "w": 790, "h": 54},
-			{"x": 870, "y": 486, "w": 90, "h": 54}
+			{"x": 0, "y": 0, "w": 960, "h": 186},
+			{"x": 0, "y": 0, "w": 138, "h": 540},
+			{"x": 822, "y": 0, "w": 138, "h": 540},
+			{"x": 0, "y": 238, "w": 696, "h": 302},
+			{"x": 0, "y": 444, "w": 728, "h": 96},
+			{"x": 792, "y": 444, "w": 168, "h": 96}
 		],
 		"portals": [
 			{
 				"type": "walk",
-				"x": 830,
-				"y": 478,
-				"radius": 32,
+				"x": 760,
+				"y": 436,
+				"radius": 26,
 				"target": "posada",
-				"spawn": {"x": 168, "y": 225},
+				"spawn": {"x": 230, "y": 234},
 				"message": "Bajas al salón de la posada."
 			},
 			{
 				"type": "door",
-				"x": 218,
-				"y": 176,
-				"radius": 44,
+				"x": 270,
+				"y": 195,
+				"radius": 36,
 				"target": "posada_habitacion",
-				"spawn": {"x": 480, "y": 400},
+				"spawn": {"x": 480, "y": 374},
 				"message": "Entras a la habitación 1."
 			},
 			{
 				"type": "door",
-				"x": 410,
-				"y": 176,
-				"radius": 44,
+				"x": 424,
+				"y": 195,
+				"radius": 36,
 				"occupied_message": "Habitación ocupada."
 			},
 			{
 				"type": "door",
-				"x": 604,
-				"y": 176,
-				"radius": 44,
+				"x": 579,
+				"y": 195,
+				"radius": 36,
 				"occupied_message": "Habitación ocupada."
 			},
 			{
 				"type": "door",
-				"x": 796,
-				"y": 176,
-				"radius": 44,
+				"x": 733,
+				"y": 195,
+				"radius": 36,
 				"occupied_message": "Habitación ocupada."
 			}
 		]
@@ -102,30 +105,32 @@
 	"posada_habitacion": {
 		"name": "Habitación de la Posada",
 		"background": "res://assets/interiors/posada/habitacion.png",
+		"room_scale": 0.8,
+		"character_scale": 1.25,
 		"hud_mode": "interior",
-		"enter_spawn": {"x": 480, "y": 400},
-		"walk_bounds": {"x1": 230, "y1": 170, "x2": 730, "y2": 438},
+		"enter_spawn": {"x": 480, "y": 374},
+		"walk_bounds": {"x1": 280, "y1": 190, "x2": 680, "y2": 405},
 		"walls": [
-			{"x": 0, "y": 0, "w": 960, "h": 170},
-			{"x": 0, "y": 0, "w": 230, "h": 540},
-			{"x": 730, "y": 0, "w": 230, "h": 540},
-			{"x": 0, "y": 436, "w": 438, "h": 104},
-			{"x": 522, "y": 436, "w": 438, "h": 104},
-			{"x": 245, "y": 175, "w": 86, "h": 130},
-			{"x": 545, "y": 275, "w": 120, "h": 100},
-			{"x": 575, "y": 150, "w": 130, "h": 76}
+			{"x": 0, "y": 0, "w": 960, "h": 190},
+			{"x": 0, "y": 0, "w": 280, "h": 540},
+			{"x": 680, "y": 0, "w": 280, "h": 540},
+			{"x": 0, "y": 404, "w": 446, "h": 136},
+			{"x": 514, "y": 404, "w": 446, "h": 136},
+			{"x": 292, "y": 194, "w": 68, "h": 104},
+			{"x": 532, "y": 274, "w": 96, "h": 80},
+			{"x": 556, "y": 174, "w": 104, "h": 62}
 		],
 		"portals": [
 			{
 				"type": "walk",
 				"x": 480,
-				"y": 444,
-				"radius": 32,
+				"y": 410,
+				"radius": 28,
 				"target": "posada_pasillo",
-				"spawn": {"x": 218, "y": 205},
+				"spawn": {"x": 270, "y": 218},
 				"message": "Sales al pasillo de la posada."
 			}
 		],
-		"sleep_spot": {"x": 350, "y": 255, "radius": 58}
+		"sleep_spot": {"x": 376, "y": 258, "radius": 48}
 	}
 }

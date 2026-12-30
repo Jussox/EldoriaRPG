@@ -78,6 +78,9 @@ func _update_animation(is_moving: bool) -> void:
 	elif not animated_sprite.is_playing():
 		animated_sprite.play()
 
+func set_character_scale(s: float) -> void:
+	scale = Vector2(s, s)
+
 func take_damage(amount: int) -> void:
 	if amount <= 0 or is_defeated or hurt_cooldown > 0.0:
 		return

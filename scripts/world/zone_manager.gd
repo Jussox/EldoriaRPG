@@ -115,6 +115,8 @@ func apply_zone_state() -> void:
 		camera.limit_right = int(limit_size.x)
 		camera.limit_bottom = int(limit_size.y)
 		camera.reset_smoothing()
+	if _player != null and _player.has_method("set_character_scale"):
+		_player.set_character_scale(_interior_manager.character_scale() if inside else 1.0)
 	if inside:
 		_enemy_spawner.sync_zone(false)
 		_npc_manager.set_active(false, _interior_manager)

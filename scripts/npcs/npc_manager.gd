@@ -64,6 +64,7 @@ func _parse_color(raw_color) -> Color:
 
 func set_active(active: bool, interior_manager: Node = null) -> void:
 	var inside: bool = interior_manager != null and interior_manager.is_inside()
+	var char_scale: float = interior_manager.character_scale() if inside else 1.0
 	for npc in npcs:
 		var nid := str(npc.get("npc_id"))
 		if inside:
@@ -72,12 +73,16 @@ func set_active(active: bool, interior_manager: Node = null) -> void:
 				npc.position = ipos
 				npc.visible = true
 				npc.process_mode = Node.PROCESS_MODE_INHERIT
+				if npc.has_method("set_character_scale"):
+					npc.set_character_scale(char_scale)
 			else:
 				npc.visible = false
 				npc.process_mode = Node.PROCESS_MODE_DISABLED
 		else:
 			if _exterior_positions.has(nid):
 				npc.position = _exterior_positions[nid]
+			if npc.has_method("set_character_scale"):
+				npc.set_character_scale(1.0)
 			var hide_outside: bool = interior_manager != null and interior_manager.is_npc_inside_any(nid)
 			var show_npc: bool = active and not hide_outside
 			npc.visible = show_npc
