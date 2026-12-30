@@ -2,6 +2,7 @@ extends Node2D
 # Mapas, capas frontales, colisiones, transiciones de puente, marcas de pistas y profundidad.
 
 signal zone_changed(zone_label: String)
+signal hud_mode_changed(mode: String)
 signal message_requested(message: String)
 signal save_requested
 
@@ -61,11 +62,9 @@ func update_depth() -> void:
 func check_exits() -> void:
 	var p: Vector2 = _player.position
 	if _interior_manager != null and _interior_manager.is_inside():
-		if _interior_manager.at_exit_door(p):
-			_player.position = _interior_manager.exit_to_exterior()
-			apply_zone_state()
-			message_requested.emit("Sales a Villa Roble.")
-			save_requested.emit()
+		var portal: Dictionary = _interior_manager.walk_portal_at(p)
+		if not portal.is_empty():
+			enter_portal(portal)
 		return
 	if not in_forest and _interior_manager != null:
 		var iid: String = _interior_manager.entrance_at(p)
@@ -79,6 +78,22 @@ func check_exits() -> void:
 		change_zone(true, Vector2(70, p.y))
 	elif in_forest and p.x < 25.0 and p.y > 360.0 and p.y < 500.0:
 		change_zone(false, Vector2(1600, clampf(p.y, 385.0, 455.0)))
+
+func enter_portal(portal: Dictionary) -> void:
+	if _interior_manager == null or portal.is_empty():
+		return
+	var target := str(portal.get("target", ""))
+	var sp: Dictionary = portal.get("spawn", {})
+	var spawn_vec = Vector2(float(sp.get("x", 480)), float(sp.get("y", 400))) if not sp.is_empty() else null
+	if target == "exterior":
+		_player.position = _interior_manager.exit_to_exterior(spawn_vec)
+	elif not target.is_empty():
+		_player.position = _interior_manager.enter(target, spawn_vec)
+	apply_zone_state()
+	var msg := str(portal.get("message", ""))
+	if not msg.is_empty():
+		message_requested.emit(msg)
+	save_requested.emit()
 
 func change_zone(to_forest: bool, spawn: Vector2) -> void:
 	if _interior_manager != null and _interior_manager.is_inside():
@@ -111,6 +126,7 @@ func apply_zone_state() -> void:
 		_npc_manager.set_active(not in_forest, _interior_manager)
 		_build_zone()
 	zone_changed.emit(zone_name())
+	hud_mode_changed.emit(_interior_manager.hud_mode() if _interior_manager != null else "exterior")
 	queue_redraw()
 
 func _clear_zone_nodes() -> void:

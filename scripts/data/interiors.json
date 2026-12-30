@@ -2,35 +2,130 @@
 	"posada": {
 		"name": "Posada de Villa Roble",
 		"background": "res://assets/interiors/posada/fondo.png",
-		"scale": 0.574,
-		"size": {"x": 960, "y": 540},
+		"hud_mode": "interior",
 		"entrance": {"x": 505, "y": 318, "radius": 32},
-		"exit_spawn": {"x": 505, "y": 368},
-		"enter_spawn": {"x": 480, "y": 440},
-		"exit_door": {"x": 480, "y": 498, "radius": 48},
+		"enter_spawn": {"x": 480, "y": 465},
+		"walk_bounds": {"x1": 68, "y1": 150, "x2": 892, "y2": 508},
 		"walls": [
-			{"x": 0, "y": 0, "w": 960, "h": 124},
-			{"x": 0, "y": 0, "w": 86, "h": 540},
-			{"x": 874, "y": 0, "w": 86, "h": 540},
-			{"x": 0, "y": 518, "w": 434, "h": 22},
-			{"x": 526, "y": 518, "w": 434, "h": 22}
+			{"x": 0, "y": 0, "w": 960, "h": 155},
+			{"x": 0, "y": 0, "w": 66, "h": 540},
+			{"x": 894, "y": 0, "w": 66, "h": 540},
+			{"x": 0, "y": 506, "w": 438, "h": 34},
+			{"x": 522, "y": 506, "w": 438, "h": 34},
+			{"x": 250, "y": 195, "w": 220, "h": 44},
+			{"x": 118, "y": 280, "w": 134, "h": 102},
+			{"x": 616, "y": 280, "w": 138, "h": 102}
 		],
-		"furniture": [
+		"portals": [
 			{
-				"id": "horno_posada",
-				"texture": "res://assets/interiors/posada/horno.png",
+				"type": "walk",
 				"x": 480,
-				"y": 140,
-				"scale": 0.25,
-				"collision_size": {"w": 54, "h": 22},
-				"collision_offset_y": 38,
-				"station_id": "cocinero",
-				"interact_radius": 75
+				"y": 516,
+				"radius": 34,
+				"target": "exterior",
+				"spawn": {"x": 505, "y": 368},
+				"message": "Sales a Villa Roble."
+			},
+			{
+				"type": "walk",
+				"x": 168,
+				"y": 182,
+				"radius": 28,
+				"target": "posada_pasillo",
+				"spawn": {"x": 830, "y": 425},
+				"message": "Subes al pasillo de la posada."
 			}
 		],
-		"npcs": [
-			{"id": "mira", "x": 322, "y": 210}
+		"stations": [
+			{"id": "cocinero", "x": 480, "y": 175, "radius": 65, "label": "Cocinar"}
 		],
-		"sleep_spot": {"x": 180, "y": 205, "radius": 52, "label": "Dormir (Cama provisional)"}
+		"npcs": [
+			{"id": "mira", "x": 360, "y": 172}
+		]
+	},
+	"posada_pasillo": {
+		"name": "Pasillo de la Posada",
+		"background": "res://assets/interiors/posada/pasillo.png",
+		"hud_mode": "pasillo",
+		"enter_spawn": {"x": 830, "y": 425},
+		"walk_bounds": {"x1": 52, "y1": 165, "x2": 908, "y2": 485},
+		"walls": [
+			{"x": 0, "y": 0, "w": 960, "h": 165},
+			{"x": 0, "y": 0, "w": 52, "h": 540},
+			{"x": 908, "y": 0, "w": 52, "h": 540},
+			{"x": 0, "y": 230, "w": 750, "h": 310},
+			{"x": 0, "y": 486, "w": 790, "h": 54},
+			{"x": 870, "y": 486, "w": 90, "h": 54}
+		],
+		"portals": [
+			{
+				"type": "walk",
+				"x": 830,
+				"y": 478,
+				"radius": 32,
+				"target": "posada",
+				"spawn": {"x": 168, "y": 225},
+				"message": "Bajas al salón de la posada."
+			},
+			{
+				"type": "door",
+				"x": 218,
+				"y": 176,
+				"radius": 44,
+				"target": "posada_habitacion",
+				"spawn": {"x": 480, "y": 400},
+				"message": "Entras a la habitación 1."
+			},
+			{
+				"type": "door",
+				"x": 410,
+				"y": 176,
+				"radius": 44,
+				"occupied_message": "Habitación ocupada."
+			},
+			{
+				"type": "door",
+				"x": 604,
+				"y": 176,
+				"radius": 44,
+				"occupied_message": "Habitación ocupada."
+			},
+			{
+				"type": "door",
+				"x": 796,
+				"y": 176,
+				"radius": 44,
+				"occupied_message": "Habitación ocupada."
+			}
+		]
+	},
+	"posada_habitacion": {
+		"name": "Habitación de la Posada",
+		"background": "res://assets/interiors/posada/habitacion.png",
+		"hud_mode": "interior",
+		"enter_spawn": {"x": 480, "y": 400},
+		"walk_bounds": {"x1": 230, "y1": 170, "x2": 730, "y2": 438},
+		"walls": [
+			{"x": 0, "y": 0, "w": 960, "h": 170},
+			{"x": 0, "y": 0, "w": 230, "h": 540},
+			{"x": 730, "y": 0, "w": 230, "h": 540},
+			{"x": 0, "y": 436, "w": 438, "h": 104},
+			{"x": 522, "y": 436, "w": 438, "h": 104},
+			{"x": 245, "y": 175, "w": 86, "h": 130},
+			{"x": 545, "y": 275, "w": 120, "h": 100},
+			{"x": 575, "y": 150, "w": 130, "h": 76}
+		],
+		"portals": [
+			{
+				"type": "walk",
+				"x": 480,
+				"y": 444,
+				"radius": 32,
+				"target": "posada_pasillo",
+				"spawn": {"x": 218, "y": 205},
+				"message": "Sales al pasillo de la posada."
+			}
+		],
+		"sleep_spot": {"x": 350, "y": 255, "radius": 58}
 	}
 }

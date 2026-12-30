@@ -161,6 +161,7 @@ func _start_game(save_data: Dictionary, new_character: Dictionary) -> void:
 	interaction_manager.message_requested.connect(hud.show_message)
 	interaction_manager.message_hidden.connect(hud.hide_message)
 	zone_manager.zone_changed.connect(hud.set_zone_name)
+	zone_manager.hud_mode_changed.connect(hud.set_hud_mode)
 	zone_manager.zone_changed.connect(func(_z): pet_manager.on_zone_changed())
 	day_night.time_changed.connect(hud.set_time)
 	zone_manager.apply_zone_state()

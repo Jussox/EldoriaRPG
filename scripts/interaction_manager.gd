@@ -68,6 +68,16 @@ func load_clues(data: Dictionary) -> void:
 func interact() -> void:
 	var p: Vector2 = _player.position
 	if interior_manager != null and interior_manager.is_inside():
+		var door: Dictionary = interior_manager.door_portal_at(p)
+		if not door.is_empty():
+			if door.has("occupied_message"):
+				show_message(str(door.get("occupied_message", "Habitación ocupada.")))
+			elif door.has("target"):
+				_zone_manager.enter_portal(door)
+			return
+		if interior_manager.hud_mode() == "pasillo":
+			show_message("Acércate a una puerta o baja por la escalera.")
+			return
 		if interior_manager.near_sleep_spot(p):
 			sleep_requested.emit()
 			return
@@ -75,7 +85,7 @@ func interact() -> void:
 		if not int_station.is_empty():
 			station_requested.emit(int_station)
 			return
-		var int_npc: Node2D = _npc_manager.find_nearest(p, 90.0)
+		var int_npc: Node2D = _npc_manager.find_nearest(p, 95.0)
 		if int_npc != null:
 			if int_npc.has_method("face_player"):
 				int_npc.face_player(_player.global_position)
@@ -161,11 +171,15 @@ func get_context() -> Dictionary:
 		return {"enabled": false, "label": "Interactuar"}
 	var p: Vector2 = _player.position
 	if interior_manager != null and interior_manager.is_inside():
+		if not interior_manager.door_portal_at(p).is_empty():
+			return {"enabled": true, "label": "Entrar"}
+		if interior_manager.hud_mode() == "pasillo":
+			return {"enabled": false, "label": "Entrar"}
 		if interior_manager.near_sleep_spot(p):
 			return {"enabled": true, "label": "Dormir"}
 		if not interior_manager.station_near(p).is_empty():
 			return {"enabled": true, "label": "Cocinar"}
-		if _npc_manager.find_nearest(p, 90.0) != null:
+		if _npc_manager.find_nearest(p, 95.0) != null:
 			return {"enabled": true, "label": "Hablar"}
 		return {"enabled": false, "label": "Interactuar"}
 	if _zone_manager.in_forest:

@@ -12,3 +12,4 @@
 | Mascotas: especies, cifras y obtención (etapa 7) | PROPUESTA | 6 especies en `scripts/data/pets.json`; captura en Slime (≤35% PV), misión (*La mascota de Lía* → Lobo), jefe (*Guardián de las Raíces* → Gólem 50%), huevo (`huevo_dragon` → Dragón pequeño) y eventos (`grant_from_event`) | Cifras y probabilidades provisionales |
 | Invocaciones del Invocador | PROPUESTA | Conectar las invocaciones del Invocador con el sistema de mascotas (invocar espíritu temporal usando mascota activa o invocación dedicada) | Sin implementar aún |
 | Evolución, alimentación y equipamiento de mascotas | PENDIENTE | No implementados en etapa 7 | Pendiente de definición |
+| Habitaciones de la posada | PROPUESTA | El jugador usa la habitación 1 (`posada_habitacion`); las puertas 2 a 4 del pasillo muestran `"Habitación ocupada."` | Definido en `scripts/data/interiors.json` |
